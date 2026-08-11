@@ -1,0 +1,289 @@
+import { DAMS_DATA } from './dam.js';
+
+let callbacks = {};
+
+export function initUI(options) {
+  callbacks = options || {};
+
+  renderDamSelectionModal();
+  setupSimulationEventListeners();
+}
+
+function renderDamSelectionModal() {
+  const damListContainer = document.getElementById('damList');
+  if (!damListContainer) return;
+
+  damListContainer.innerHTML = '';
+
+  DAMS_DATA.forEach((dam) => {
+    const isPlayable = dam.status === 'active';
+
+    const card = document.createElement('div');
+    card.className = `dam-card ${isPlayable ? 'playable' : 'locked'}`;
+    card.setAttribute('data-id', dam.id);
+
+    card.innerHTML = `
+      <div class="dam-card-header">
+        <div class="dam-title-group">
+          <span class="dam-icon">${isPlayable ? '🌊' : '🔒'}</span>
+          <div>
+            <h3 class="dam-name">${dam.name}</h3>
+            <span class="dam-subtitle">${dam.river} • ${dam.location}</span>
+          </div>
+        </div>
+        <span class="dam-badge ${isPlayable ? 'badge-active' : 'badge-locked'}">
+          ${isPlayable ? 'Ready' : 'Coming Soon'}
+        </span>
+      </div>
+      
+      <div class="dam-card-body">
+        <p class="dam-desc">${dam.alias} • ${dam.overview?.type || 'Hydroelectric Dam'}</p>
+        <div class="dam-specs">
+          ${dam.overview?.height ? `<span><b>Height:</b> ${dam.overview.height}</span>` : ''}
+          ${dam.overview?.installedCapacity ? `<span><b>Capacity:</b> ${dam.overview.installedCapacity}</span>` : ''}
+          ${dam.overview?.catchmentArea ? `<span><b>Catchment:</b> ${dam.overview.catchmentArea}</span>` : ''}
+        </div>
+      </div>
+
+      <div class="dam-card-action">
+        <button class="select-btn ${isPlayable ? 'btn-primary' : 'btn-disabled'}">
+          ${isPlayable ? '▶ Launch Flood Operation' : 'Locked (Future Update)'}
+        </button>
+      </div>
+    `;
+
+    if (isPlayable) {
+      card.addEventListener('click', () => {
+        selectDam(dam);
+      });
+    } else {
+      card.addEventListener('click', () => {
+        showToast(`🔒 ${dam.name} is not available yet. Only Ranjit Sagar Dam is playable.`);
+      });
+    }
+
+    damListContainer.appendChild(card);
+  });
+}
+
+function selectDam(dam) {
+  const modal = document.getElementById('damSelectionModal');
+  if (modal) modal.classList.add('hidden');
+
+  const gameDeck = document.getElementById('gameControlDeck');
+  if (gameDeck) gameDeck.classList.remove('hidden');
+
+  if (callbacks.onSelectDam) {
+    callbacks.onSelectDam(dam);
+  }
+}
+
+export function showSelectionModal() {
+  const modal = document.getElementById('damSelectionModal');
+  const gameDeck = document.getElementById('gameControlDeck');
+  const gameOverModal = document.getElementById('gameOverModal');
+
+  if (modal) modal.classList.remove('hidden');
+  if (gameDeck) gameDeck.classList.add('hidden');
+  if (gameOverModal) gameOverModal.classList.add('hidden');
+
+  if (callbacks.onBackToSelection) {
+    callbacks.onBackToSelection();
+  }
+}
+
+function setupSimulationEventListeners() {
+  // Gate Slider
+  const gateSlider = document.getElementById('gateSlider');
+  const gatePercentDisplay = document.getElementById('gatePercentDisplay');
+
+  if (gateSlider) {
+    gateSlider.addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      if (gatePercentDisplay) gatePercentDisplay.innerText = `${val}%`;
+      if (callbacks.onGateChange) callbacks.onGateChange(val);
+    });
+  }
+
+  // Quick Preset Buttons
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const percent = parseInt(btn.getAttribute('data-val'), 10);
+      if (gateSlider) gateSlider.value = percent;
+      if (gatePercentDisplay) gatePercentDisplay.innerText = `${percent}%`;
+      if (callbacks.onGateChange) callbacks.onGateChange(percent);
+    });
+  });
+
+  // Camera preset buttons
+  document.querySelectorAll('.cam-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const view = btn.getAttribute('data-view');
+      if (callbacks.onCameraChange) callbacks.onCameraChange(view);
+    });
+  });
+
+  // Change Dam button
+  const changeDamBtn = document.getElementById('changeDamBtn');
+  if (changeDamBtn) {
+    changeDamBtn.addEventListener('click', () => {
+      showSelectionModal();
+    });
+  }
+
+  // Sim speed & Pause buttons
+  const pauseBtn = document.getElementById('pauseBtn');
+  if (pauseBtn) {
+    pauseBtn.addEventListener('click', () => {
+      if (callbacks.onTogglePause) {
+        const isPaused = callbacks.onTogglePause();
+        pauseBtn.innerText = isPaused ? '▶ Resume' : '⏸ Pause';
+        pauseBtn.classList.toggle('btn-warning', isPaused);
+      }
+    });
+  }
+
+  document.querySelectorAll('.speed-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const speed = parseFloat(btn.getAttribute('data-speed'));
+      if (callbacks.onSpeedChange) callbacks.onSpeedChange(speed);
+    });
+  });
+
+  // Restart / Try Again button in GameOver Modal
+  const restartBtn = document.getElementById('restartBtn');
+  if (restartBtn) {
+    restartBtn.addEventListener('click', () => {
+      const gameOverModal = document.getElementById('gameOverModal');
+      if (gameOverModal) gameOverModal.classList.add('hidden');
+      if (callbacks.onRestart) callbacks.onRestart();
+    });
+  }
+}
+
+/**
+ * Updates all live gauges and HUD metrics every tick
+ */
+export function updateGameHUD(metrics) {
+  if (!metrics) return;
+
+  // 1. Kill Count Score
+  const killCountEl = document.getElementById('totalKillCount');
+  if (killCountEl) {
+    killCountEl.innerText = metrics.totalKillCount.toLocaleString();
+    if (metrics.totalKillCount > 0) {
+      killCountEl.classList.add('pulsing');
+    } else {
+      killCountEl.classList.remove('pulsing');
+    }
+  }
+
+  // 2. Reservoir Water Level & Fill Bar
+  const waterLevelEl = document.getElementById('hudWaterLevel');
+  if (waterLevelEl) waterLevelEl.innerText = `${metrics.waterElevation} m`;
+
+  const fillBar = document.getElementById('reservoirFillBar');
+  const fillPercentText = document.getElementById('hudFillPercent');
+  if (fillBar) {
+    const clampedFill = Math.min(100, metrics.fillPercent);
+    fillBar.style.width = `${clampedFill}%`;
+    if (metrics.fillPercent > 92) {
+      fillBar.style.background = 'linear-gradient(90deg, #ef4444, #b91c1c)';
+    } else if (metrics.fillPercent > 75) {
+      fillBar.style.background = 'linear-gradient(90deg, #f59e0b, #d97706)';
+    } else {
+      fillBar.style.background = 'linear-gradient(90deg, #0284c7, #38bdf8)';
+    }
+  }
+  if (fillPercentText) fillPercentText.innerText = `${metrics.fillPercent}%`;
+
+  // 3. Inflow vs Outflow
+  const inflowEl = document.getElementById('hudInflow');
+  const outflowEl = document.getElementById('hudOutflow');
+  if (inflowEl) inflowEl.innerText = `${metrics.inflow.toLocaleString()} m³/s`;
+  if (outflowEl) outflowEl.innerText = `${metrics.outflow.toLocaleString()} m³/s`;
+
+  // 4. Storm Weather & Timer
+  const rainEl = document.getElementById('hudRain');
+  const timerEl = document.getElementById('hudTimer');
+  if (rainEl) rainEl.innerText = `${metrics.rainIntensity} mm/h`;
+  if (timerEl) {
+    const mins = Math.floor(metrics.remainingSeconds / 60);
+    const secs = metrics.remainingSeconds % 60;
+    timerEl.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  }
+
+  // 5. Downstream Village Table
+  const villageList = document.getElementById('villageStatusList');
+  if (villageList && metrics.villages) {
+    villageList.innerHTML = metrics.villages.map(v => `
+      <div class="village-row ${v.status === 'FLOODED' ? 'row-danger' : v.status === 'WARNING' ? 'row-warning' : 'row-safe'}">
+        <div class="v-name">
+          <span>${v.status === 'FLOODED' ? '🚨' : v.status === 'WARNING' ? '⚠️' : '🏡'}</span>
+          <span>${v.name}</span>
+        </div>
+        <div class="v-depth">${v.floodDepth > 0 ? `${v.floodDepth}m flood` : 'Safe'}</div>
+        <div class="v-kills">${v.casualties > 0 ? `💀 ${v.casualties.toLocaleString()}` : '0'}</div>
+      </div>
+    `).join('');
+  }
+
+  // 6. Game Over Modal Trigger
+  if (metrics.isGameOver) {
+    showGameOverModal(metrics);
+  }
+}
+
+function showGameOverModal(metrics) {
+  const modal = document.getElementById('gameOverModal');
+  if (!modal || !modal.classList.contains('hidden')) return;
+
+  modal.classList.remove('hidden');
+
+  const titleEl = document.getElementById('goTitle');
+  const subtitleEl = document.getElementById('goSubtitle');
+  const scoreEl = document.getElementById('goScore');
+  const gradeEl = document.getElementById('goGrade');
+
+  if (metrics.damBreached) {
+    if (titleEl) titleEl.innerText = '💥 CATASTROPHIC DAM OVERFLOW';
+    if (subtitleEl) subtitleEl.innerText = 'The water exceeded the dam crest! The dam failed, wiping out downstream settlements.';
+    if (titleEl) titleEl.style.color = '#ef4444';
+  } else {
+    if (titleEl) titleEl.innerText = '🎉 STORM SURVIVED!';
+    if (subtitleEl) subtitleEl.innerText = 'You managed the spillway discharge and prevented dam overtopping.';
+    if (titleEl) titleEl.style.color = '#10b981';
+  }
+
+  if (scoreEl) scoreEl.innerText = `${metrics.totalKillCount.toLocaleString()} Casualties`;
+
+  let grade = 'S';
+  if (metrics.damBreached) grade = 'F (Catastrophe)';
+  else if (metrics.totalKillCount === 0) grade = 'S (Flawless Operation)';
+  else if (metrics.totalKillCount < 500) grade = 'A (Minimal Loss)';
+  else if (metrics.totalKillCount < 2500) grade = 'B (Moderate Flooding)';
+  else grade = 'C (Severe Damage)';
+
+  if (gradeEl) gradeEl.innerText = `Operator Rating: ${grade}`;
+}
+
+export function showToast(message) {
+  let toast = document.getElementById('gameToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'gameToast';
+    toast.className = 'game-toast';
+    document.body.appendChild(toast);
+  }
+
+  toast.textContent = message;
+  toast.classList.add('show');
+
+  setTimeout(() => {
+    toast.classList.remove('show');
+  }, 3000);
+}

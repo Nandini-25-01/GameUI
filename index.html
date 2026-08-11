@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ranjit Sagar Dam - Spillway Operations & Flood Simulation</title>
+  <style>
+    :root {
+      --bg-dark: #070a13;
+      --panel-bg: rgba(13, 18, 30, 0.88);
+      --panel-border: rgba(255, 255, 255, 0.12);
+      --primary: #38bdf8;
+      --primary-glow: rgba(56, 189, 248, 0.35);
+      --danger: #ef4444;
+      --danger-glow: rgba(239, 68, 68, 0.4);
+      --warning: #f59e0b;
+      --success: #10b981;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-main);
+    }
+
+    #cesiumContainer {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+
+    /* Start / Dam Selection Modal */
+    .modal-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(4, 7, 18, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 1000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    .modal-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 680px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      animation: modalSlideUp 0.35s ease-out;
+    }
+
+    @keyframes modalSlideUp {
+      from { transform: translateY(20px) scale(0.98); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    .modal-header {
+      padding: 24px 28px 18px 28px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .modal-header h1 {
+      font-size: 22px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #fff;
+    }
+
+    .modal-header p {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .dam-list {
+      padding: 20px 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dam-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: all 0.22s ease;
+      cursor: pointer;
+    }
+
+    .dam-card.playable:hover {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: var(--primary);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px var(--primary-glow);
+    }
+
+    .dam-card.locked {
+      opacity: 0.65;
+      cursor: not-allowed;
+      border-style: dashed;
+    }
+
+    .dam-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .dam-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .dam-icon {
+      font-size: 24px;
+      width: 40px;
+      height: 40px;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dam-name {
+      font-size: 16px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .dam-subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: block;
+      margin-top: 2px;
+    }
+
+    .dam-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 20px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .badge-active {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    .badge-locked {
+      background: rgba(148, 163, 184, 0.15);
+      color: #94a3b8;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .dam-desc {
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .dam-specs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .select-btn {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #fff;
+    }
+
+    .btn-disabled {
+      background: rgba(255, 255, 255, 0.05);
+      color: #64748b;
+      cursor: not-allowed;
+    }
+
+    /* In-Game Control Deck (Top / Left / Bottom) */
+    .game-deck {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px;
+      transition: opacity 0.3s ease;
+    }
+
+    .game-deck.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .deck-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 10px 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .deck-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .deck-dam-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .deck-weather {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 13px;
+    }
+
+    .weather-stat {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .weather-stat b {
+      color: #fff;
+    }
+
+    .deck-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .control-btn {
+      padding: 6px 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .control-btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--primary);
+    }
+
+    .control-btn.active {
+      background: var(--primary);
+      color: #000;
+      font-weight: 700;
+    }
+
+    /* Main Center-Left Dashboard Grid */
+    .deck-main-area {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      width: 100%;
+      pointer-events: none;
+    }
+
+    .deck-left-panel {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      width: 380px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Score Card: Kill Count */
+    .score-card {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .score-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fca5a5;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .score-value {
+      font-size: 26px;
+      font-weight: 900;
+      color: #f87171;
+      font-family: monospace, sans-serif;
+    }
+
+    .score-value.pulsing {
+      animation: pulseAlert 0.8s infinite alternate;
+    }
+
+    @keyframes pulseAlert {
+      from { color: #f87171; transform: scale(1); }
+      to { color: #ffffff; transform: scale(1.08); text-shadow: 0 0 14px #ef4444; }
+    }
+
+    /* Gate Controller */
+    .gate-control-box {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .gate-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .gate-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .gate-value-badge {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--primary);
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid var(--primary);
+      padding: 2px 10px;
+      border-radius: 6px;
+    }
+
+    .gate-slider {
+      width: 100%;
+      height: 8px;
+      border-radius: 4px;
+      background: #334155;
+      outline: none;
+      cursor: pointer;
+      -webkit-appearance: none;
+    }
+
+    .gate-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #fff;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+    }
+
+    .preset-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .preset-btn {
+      flex: 1;
+      padding: 5px 0;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .preset-btn:hover {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    /* Reservoir Telemetry */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .telemetry-item {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .telemetry-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .telemetry-value {
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    /* Fill Bar */
+    .fill-bar-container {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .fill-bar-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .fill-bar-track {
+      width: 100%;
+      height: 10px;
+      background: #1e293b;
+      border-radius: 5px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .fill-bar-fill {
+      height: 100%;
+      width: 50%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      transition: width 0.2s ease, background 0.3s ease;
+    }
+
+    /* Right Panel: Downstream Village Status */
+    .deck-right-panel {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      width: 320px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .right-panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #fff;
+    }
+
+    .village-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .village-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--panel-border);
+    }
+
+    .village-row.row-safe {
+      border-left: 3px solid #10b981;
+    }
+
+    .village-row.row-warning {
+      border-left: 3px solid #f59e0b;
+      background: rgba(245, 158, 11, 0.1);
+    }
+
+    .village-row.row-danger {
+      border-left: 3px solid #ef4444;
+      background: rgba(239, 68, 68, 0.18);
+    }
+
+    .v-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .v-depth {
+      color: #cbd5e1;
+    }
+
+    .v-kills {
+      font-weight: 700;
+      color: #f87171;
+    }
+
+    /* Camera Preset Bar */
+    .camera-bar {
+      display: flex;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .cam-btn {
+      flex: 1;
+      padding: 6px 0;
+      font-size: 10px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+
+    .cam-btn:hover, .cam-btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    /* Game Over Modal */
+    .gameover-modal {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(4, 7, 18, 0.85);
+      backdrop-filter: blur(12px);
+      z-index: 2000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      transition: opacity 0.3s ease;
+    }
+
+    .gameover-modal.hidden {
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .gameover-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 30px;
+      width: 100%;
+      max-width: 480px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+    }
+
+    .go-title {
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .go-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .go-score-box {
+      background: rgba(0, 0, 0, 0.4);
+      border-radius: 10px;
+      padding: 16px;
+      border: 1px solid var(--panel-border);
+    }
+
+    .go-score-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .go-score-val {
+      font-size: 32px;
+      font-weight: 900;
+      color: #f87171;
+      margin-top: 4px;
+    }
+
+    .go-grade {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    /* Toast Notification */
+    .game-toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%) translateY(50px);
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #f8fafc;
+      padding: 10px 20px;
+      border-radius: 30px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      z-index: 3000;
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+
+    .game-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <!-- Cesium 3D Earth Container -->
+  <div id="cesiumContainer"></div>
+
+  <!-- Dam Selection Screen / Modal -->
+  <div class="modal-overlay" id="damSelectionModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h1><span>🏔️</span> Select Dam Simulation</h1>
+        <p>Control radial spillway gates, manage extreme monsoon inflow, and protect downstream villages from floods.</p>
+      </div>
+      <div class="dam-list" id="damList">
+        <!-- Rendered by src/ui.js -->
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Game Control Deck -->
+  <div class="game-deck hidden" id="gameControlDeck">
+    <!-- Top Bar -->
+    <div class="deck-top-bar">
+      <div class="deck-brand">
+        <span style="font-size: 20px;">🌊</span>
+        <div>
+          <div class="deck-dam-title">Ranjit Sagar Dam Spillway</div>
+          <span style="font-size: 11px; color: var(--text-muted);">Monsoon Flood Dispatch Center</span>
+        </div>
+      </div>
+
+      <div class="deck-weather">
+        <div class="weather-stat">
+          <span>🌧️ Rain:</span> <b id="hudRain">65 mm/h</b>
+        </div>
+        <div class="weather-stat">
+          <span>⏱️ Storm Clock:</span> <b id="hudTimer">3:00</b>
+        </div>
+      </div>
+
+      <div class="deck-actions">
+        <button class="control-btn" id="pauseBtn">⏸ Pause</button>
+        <button class="control-btn speed-btn active" data-speed="1">1x</button>
+        <button class="control-btn speed-btn" data-speed="2">2x</button>
+        <button class="control-btn speed-btn" data-speed="5">5x</button>
+        <button class="control-btn" id="changeDamBtn">🔄 Change Dam</button>
+      </div>
+    </div>
+
+    <!-- Main Deck Layout -->
+    <div class="deck-main-area">
+      <!-- Left Panel: Spillway Controls & Reservoir Gauges -->
+      <div class="deck-left-panel">
+        <!-- Kill Count Score -->
+        <div class="score-card">
+          <div>
+            <div class="score-label">Score (Downstream Casualties)</div>
+            <div style="font-size: 11px; color: var(--text-muted);">Goal: Keep as close to 0 as possible</div>
+          </div>
+          <div class="score-value" id="totalKillCount">0</div>
+        </div>
+
+        <!-- Spillway Gate Actuator -->
+        <div class="gate-control-box">
+          <div class="gate-header">
+            <span class="gate-title">Radial Spillway Gate Opening</span>
+            <span class="gate-value-badge" id="gatePercentDisplay">15%</span>
+          </div>
+
+          <input type="range" class="gate-slider" id="gateSlider" min="0" max="100" value="15">
+
+          <div class="preset-group">
+            <button class="preset-btn" data-val="0">0% (Closed)</button>
+            <button class="preset-btn" data-val="25">25%</button>
+            <button class="preset-btn" data-val="50">50%</button>
+            <button class="preset-btn" data-val="75">75%</button>
+            <button class="preset-btn" data-val="100">100% (Max)</button>
+          </div>
+        </div>
+
+        <!-- Reservoir Gauges -->
+        <div class="fill-bar-container">
+          <div class="fill-bar-header">
+            <span>Reservoir Capacity (<span id="hudWaterLevel">520.0 m</span>)</span>
+            <span><b id="hudFillPercent">75%</b> / 100% Redline</span>
+          </div>
+          <div class="fill-bar-track">
+            <div class="fill-bar-fill" id="reservoirFillBar"></div>
+          </div>
+        </div>
+
+        <!-- Flow Telemetry -->
+        <div class="telemetry-grid">
+          <div class="telemetry-item">
+            <span class="telemetry-label">Catchment Inflow</span>
+            <span class="telemetry-value" id="hudInflow" style="color: #38bdf8;">2,200 m³/s</span>
+          </div>
+          <div class="telemetry-item">
+            <span class="telemetry-label">Spillway Outflow</span>
+            <span class="telemetry-value" id="hudOutflow" style="color: #f59e0b;">1,275 m³/s</span>
+          </div>
+        </div>
+
+        <!-- Camera Views -->
+        <div>
+          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">Camera Angle:</div>
+          <div class="camera-bar">
+            <button class="cam-btn active" data-view="DAM_CLOSE">🎦 Spillway Gates</button>
+            <button class="cam-btn" data-view="UPSTREAM_RESERVOIR">🌊 Reservoir</button>
+            <button class="cam-btn" data-view="DOWNSTREAM_VALLEY">🏘️ Valley</button>
+            <button class="cam-btn" data-view="OVERVIEW">🛰️ Overview</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Panel: Downstream Village Status -->
+      <div class="deck-right-panel">
+        <div class="right-panel-title">
+          <span>Downstream Settlements</span>
+          <span style="font-size: 10px; color: var(--text-muted);">River Ravi Basin</span>
+        </div>
+
+        <div class="village-list" id="villageStatusList">
+          <!-- Populated by src/ui.js -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over / Evaluation Modal -->
+  <div class="gameover-modal hidden" id="gameOverModal">
+    <div class="gameover-card">
+      <div class="go-title" id="goTitle">STORM RESULT</div>
+      <div class="go-subtitle" id="goSubtitle">Simulation completed.</div>
+
+      <div class="go-score-box">
+        <div class="go-score-label">Final Kill Count</div>
+        <div class="go-score-val" id="goScore">0 Casualties</div>
+        <div class="go-grade" id="goGrade" style="margin-top: 8px;">Operator Rating: S</div>
+      </div>
+
+      <button class="select-btn btn-primary" id="restartBtn">🔄 Try Again / Replay Storm</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
