@@ -106,13 +106,11 @@ export class DamSimulation {
     const dt = dtSeconds * this.simSpeed;
     this.elapsedSeconds += dt;
 
-    // 1. Storm Hydrograph (Rainfall surges and peaks midway)
-    const stormProgress = Math.min(1.0, this.elapsedSeconds / this.stormDurationSeconds);
-    const stormPeakFactor = Math.sin(stormProgress * Math.PI); // peaks at 50% time
-    this.rainIntensity = 40 + stormPeakFactor * 95; // 40mm/hr up to 135mm/hr torrential downpour
-
-    // Catchment Inflow calculation
-    this.inflow = 1400 + stormPeakFactor * 5200; // Inflow surges up to 6,600 m³/s
+    // 1. Storm Hydrograph (Dynamic continuous storm cycle)
+    const cycleProgress = (this.elapsedSeconds % 300) / 300;
+    const stormPeakFactor = Math.sin(cycleProgress * Math.PI);
+    this.rainIntensity = Math.round(40 + stormPeakFactor * 85); // 40 mm/h up to 125 mm/h
+    this.inflow = Math.round(1500 + stormPeakFactor * 4800); // 1,500 m³/s up to 6,300 m³/s
 
     // 2. Outflow through Spillway Gates
     if (this.damBreached) {
@@ -174,12 +172,6 @@ export class DamSimulation {
     });
 
     this.totalKillCount = this.villages.reduce((sum, v) => sum + v.casualties, 0);
-
-    // 6. Check Storm Completion / Win Condition
-    if (this.elapsedSeconds >= this.stormDurationSeconds && !this.damBreached) {
-      this.isGameOver = true;
-      this.gameResult = 'survived';
-    }
   }
 
   getMetrics() {

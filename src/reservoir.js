@@ -7,7 +7,7 @@ let reservoirDataSource = null;
  * @param {Cesium.Viewer} viewer 
  * @param {string} geoJsonUrl 
  */
-export async function loadReservoirLayer(viewer, geoJsonUrl = '/data/reservoir.geojson') {
+export async function loadReservoirLayer(viewer, geoJsonUrl = '/data/reservoir/reservoir.geojson') {
   // Remove existing reservoir layer if any
   if (reservoirDataSource && viewer) {
     viewer.dataSources.remove(reservoirDataSource, true);

@@ -23,8 +23,8 @@ export const DAMS_DATA = [
       reservoirCapacity: "3,280 million m³",
       installedCapacity: "600 MW (4 x 150 MW)"
     },
-    reservoirGeoJson: "/data/reservoir.geojson",
-    catchmentGeoJson: "/data/catchment.geojson"
+    reservoirGeoJson: "/data/reservoir/reservoir.geojson",
+    catchmentGeoJson: "/data/catchment/catchment.geojson"
   },
   {
     id: "tehri-dam",

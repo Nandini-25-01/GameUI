@@ -1,16 +1,18 @@
 import * as Cesium from 'cesium';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 
+Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6InBmTWdQZE55RnBnSTZxeU4iLCJqdGkiOiI5MWY0YjRiOS1lYmU4LTQyZDAtOTZmZi1iNGI1ZTU3OTE0MjUiLCJpZCI6NDY4ODIwLCJpc3MiOiJodHRwczovL2FwaS5jZXNpdW0uY29tIiwiYXVkIjoidW5kZWZpbmVkX2RlZmF1bHQiLCJpYXQiOjE3ODY5NjMwNzF9.ynqWjgr4GpQflcOBzaCh2zz37xsiDedkFMTF2a1zQ9Y';
+
 let viewer = null;
 let currentDamEntity = null;
 let villageEntityMap = new Map();
 
 export const CAMERA_VIEWS = {
   DAM_CLOSE: {
-    destination: Cesium.Cartesian3.fromDegrees(75.7295, 32.4340, 2400),
+    destination: Cesium.Cartesian3.fromDegrees(75.7288, 32.4398, 650),
     orientation: {
-      heading: Cesium.Math.toRadians(0), // Looking North across the dam and reservoir
-      pitch: Cesium.Math.toRadians(-35),
+      heading: Cesium.Math.toRadians(25), // Looking straight at the spillway chute and gates
+      pitch: Cesium.Math.toRadians(-20),
       roll: 0
     }
   },
@@ -47,16 +49,33 @@ export async function initCesiumScene(containerId = 'cesiumContainer') {
     return null;
   }
 
-  // Reliable OpenStreetMap base layer
-  const osmProvider = new Cesium.UrlTemplateImageryProvider({
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    maximumLevel: 19,
-    credit: '© OpenStreetMap contributors'
-  });
+  // Load ArcGIS World Imagery provider
+  let baseImageryLayer = null;
+  try {
+    if (Cesium.ArcGisMapServerImageryProvider.fromUrl) {
+      const esriProvider = await Cesium.ArcGisMapServerImageryProvider.fromUrl(
+        'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'
+      );
+      baseImageryLayer = new Cesium.ImageryLayer(esriProvider);
+    }
+  } catch (esriErr) {
+    console.error("Failed to load ArcGIS World Imagery, falling back to OSM:", esriErr);
+  }
+
+  // Fallback to OSM if ArcGIS fails to initialize
+  if (!baseImageryLayer) {
+    const osmProvider = new Cesium.UrlTemplateImageryProvider({
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      maximumLevel: 19,
+      credit: '© OpenStreetMap contributors'
+    });
+    baseImageryLayer = new Cesium.ImageryLayer(osmProvider);
+  }
 
   try {
     viewer = new Cesium.Viewer(containerId, {
-      baseLayer: new Cesium.ImageryLayer(osmProvider),
+      terrain: Cesium.Terrain.fromWorldTerrain(),
+      baseLayer: baseImageryLayer,
       animation: false,
       timeline: false,
       baseLayerPicker: false,
@@ -69,13 +88,28 @@ export async function initCesiumScene(containerId = 'cesiumContainer') {
       selectionIndicator: false
     });
 
-    // High-resolution real satellite imagery
+    // 1. Load Google Photorealistic 3D Tiles (True 3D Earth Photogrammetry Mesh)
+    let google3DTileset = null;
+    /* TEMPORARILY DISABLED FOR TESTING
+    try {
+      if (typeof Cesium.createGooglePhotorealistic3DTileset === 'function') {
+        google3DTileset = await Cesium.createGooglePhotorealistic3DTileset();
+        viewer.scene.primitives.add(google3DTileset);
+        console.log("Google Photorealistic 3D Tiles loaded successfully");
+      }
+    } catch (googleErr) {
+      console.log("Google 3D Tiles fallback:", googleErr);
+    }
+    */
+
+    // 2. High-resolution satellite imagery base layer fallback (TEMPORARILY DISABLED/BYPASSED FOR TEST 2)
+    /*
     try {
       if (Cesium.ArcGisMapServerImageryProvider.fromUrl) {
         const esriProvider = await Cesium.ArcGisMapServerImageryProvider.fromUrl(
           'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'
         );
-        if (viewer && !viewer.isDestroyed()) {
+        if (viewer && !viewer.isDestroyed() && !google3DTileset) {
           viewer.imageryLayers.removeAll();
           viewer.imageryLayers.addImageryProvider(esriProvider);
         }
@@ -83,10 +117,15 @@ export async function initCesiumScene(containerId = 'cesiumContainer') {
     } catch (esriErr) {
       console.log("Using OpenStreetMap imagery fallback:", esriErr);
     }
+    */
 
-    // Natural lighting
+    console.log("TEST 2: Google Photorealistic 3D Tiles DISABLED");
+    console.log("TEST 2: ArcGIS World Imagery ACTIVE");
+    console.log("TEST 2: Cesium World Terrain ENABLED");
+
+    // Enable globe & 3D lighting
     viewer.scene.globe.enableLighting = true;
-    viewer.scene.globe.depthTestAgainstTerrain = false;
+    viewer.scene.globe.depthTestAgainstTerrain = true;
 
     // Start with global view of India
     flyToGlobalView(0);
