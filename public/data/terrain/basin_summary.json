@@ -1,0 +1,28 @@
+{
+  "target_area_km2": 6086.0,
+  "derived_area_km2": 6031.05,
+  "area_diff_pct": -0.9,
+  "outlet_upa_km2": 6099.61,
+  "outlet_row_col": [
+    2346,
+    1028
+  ],
+  "outlet_lonlat": [
+    75.73958333333334,
+    32.46041666666667
+  ],
+  "dam_lonlat_input": [
+    75.7325,
+    32.4145
+  ],
+  "touches_bbox_edge": false,
+  "bbox_used": [
+    74.88250000000001,
+    32.1645,
+    78.0325,
+    34.4145
+  ],
+  "mask_tif": "/Users/bhanushandilya/Downloads/Gov data Ranjit Sagar Dam/vic_setup/basin/basin_mask.tif",
+  "boundary_geojson": "/Users/bhanushandilya/Downloads/Gov data Ranjit Sagar Dam/vic_setup/basin/basin_boundary.geojson",
+  "elevation_tif": "/Users/bhanushandilya/Downloads/Gov data Ranjit Sagar Dam/vic_setup/basin/basin_elevation.tif"
+}
