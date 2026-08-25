@@ -718,11 +718,85 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
+
+    /* ── Lightning & Storm Atmosphere ─────────────────────────────────────── */
+
+    /*
+     * #lightningFlashOverlay
+     * Full-screen translucent overlay driven by LightningVisualEffect.
+     * Opacity is set directly via JS (requestAnimationFrame loop).
+     * z-index 450: above Cesium globe (0) but below all HUD panels (z≥500).
+     */
+    #lightningFlashOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 450;
+      opacity: 0;
+      background: rgba(220, 235, 255, 1);
+      will-change: opacity;
+    }
+
+    /* Skip Intro button — JS builds this dynamically but CSS is here for
+       consistency with the rest of the design system. */
+    #skipIntroBtn {
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      z-index: 900;
+      padding: 8px 18px;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 24px;
+      color: rgba(248, 250, 252, 0.85);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+      font-family: inherit;
+    }
+
+    #skipIntroBtn:hover {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.7);
+      color: #fff;
+    }
+
+    /* Sequence status hint pill — centred at the bottom */
+    #sequenceStatusHint {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 900;
+      padding: 6px 16px;
+      background: rgba(15, 23, 42, 0.70);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      color: rgba(148, 163, 184, 0.9);
+      font-size: 11px;
+      letter-spacing: 0.5px;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
   </style>
 </head>
 <body>
   <!-- Cesium 3D Earth Container -->
   <div id="cesiumContainer"></div>
+
+  <!--
+    Lightning Flash Overlay
+    Opacity is animated by LightningVisualEffect via requestAnimationFrame.
+    The element is created here in HTML so it is always in the DOM from
+    the first frame — no race condition with JS insertion.
+  -->
+  <div id="lightningFlashOverlay" aria-hidden="true"></div>
 
   <!-- Dam Selection Screen / Modal -->
   <div class="modal-overlay" id="damSelectionModal">

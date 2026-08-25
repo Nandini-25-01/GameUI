@@ -155,18 +155,25 @@ export function flyToGlobalView(duration = 2.5) {
 }
 
 /**
- * Cinematic camera flight directly to Ranjit Sagar Dam
+ * One continuous cinematic flight through the storm layer to Ranjit Sagar Dam.
+ * The longer duration gives the cloud veil and fog time to build naturally,
+ * without the pauses caused by chaining several independent camera flights.
  */
-export function flyToDamCloseUp(onComplete) {
+export function flyToDamCloseUp(onComplete, onCloudEntry) {
   if (!viewer) return;
 
+  const durationSeconds = 9;
   viewer.camera.flyTo({
     ...CAMERA_VIEWS.DAM_CLOSE,
-    duration: 3.0,
+    duration: durationSeconds,
+    easingFunction: Cesium.EasingFunction.SINE_IN_OUT,
     complete: () => {
       if (onComplete) onComplete();
-    }
+    },
   });
+
+  // The latter half of this slow descent is inside the cloud band.
+  window.setTimeout(() => onCloudEntry?.(), durationSeconds * 1000 * 0.68);
 }
 
 export function setCameraPreset(presetName) {
@@ -234,4 +241,39 @@ export function updateVillageMarkers(villages) {
       entity.label.text = `🏘️ ${v.name} (Pop: ${v.population.toLocaleString()})`;
     }
   });
+}
+
+/**
+ * Adjusts Cesium atmosphere and fog to reflect storm intensity.
+ * Called by the opening sequence and can be called by any weather system.
+ *
+ * @param {number} intensity  0.0 (clear) – 1.0 (full storm)
+ */
+export function setAtmosphericCondition(intensity) {
+  if (!viewer || !viewer.scene) return;
+
+  const clamped = Math.max(0, Math.min(1, intensity));
+
+  // Fog density scales from near-zero (clear) to a stormy overcast
+  if (viewer.scene.fog) {
+    viewer.scene.fog.enabled = true;
+    // Clear = 0.00008, light haze = 0.0002, heavy storm = 0.0008
+    viewer.scene.fog.density = 0.00008 + clamped * 0.00072;
+    // Increase screen-space error so distant detail degrades naturally in fog
+    viewer.scene.fog.screenSpaceErrorFactor = 2.0 + clamped * 3.5;
+  }
+
+  // Sky atmosphere scattering: push toward a grey overcast as intensity rises
+  if (viewer.scene.skyAtmosphere) {
+    try {
+      // hueShift = 0 is normal; slight negative tint goes grey-blue (stormy)
+      viewer.scene.skyAtmosphere.hueShift = -0.04 * clamped;
+      // Saturation drops toward grey in overcast conditions
+      viewer.scene.skyAtmosphere.saturationShift = -0.35 * clamped;
+      // Brightness dims slightly (overcast diffuses direct sunlight)
+      viewer.scene.skyAtmosphere.brightnessShift = -0.18 * clamped;
+    } catch (e) {
+      // Some Cesium builds don't expose these shifts — silently skip
+    }
+  }
 }

@@ -73,7 +73,9 @@ export class DamSimulation {
     this.maxStorageMillionM3 = 3280; // Total capacity
 
     // Storm conditions
-    this.rainIntensity = 65; // mm/hr
+    this.stormBaseRain = 40; // mm/hr
+    this.stormPeakRain = 125; // mm/hr
+    this.rainIntensity = this.stormBaseRain;
     this.stormDurationSeconds = 180; // 3 minutes simulation round
     this.elapsedSeconds = 0;
     this.isPaused = false;
@@ -85,6 +87,15 @@ export class DamSimulation {
     this.damBreached = false;
     this.isGameOver = false;
     this.gameResult = null; // 'survived' or 'breached'
+  }
+
+  /** Creates one fixed, random rainfall intensity for the whole game run. */
+  randomizeStorm() {
+    const intensity = Math.round(45 + Math.random() * 75); // 45–120 mm/hr
+    this.stormBaseRain = intensity;
+    this.stormPeakRain = intensity;
+    this.rainIntensity = intensity;
+    return { intensity };
   }
 
   setGateOpening(percent) {
@@ -106,11 +117,12 @@ export class DamSimulation {
     const dt = dtSeconds * this.simSpeed;
     this.elapsedSeconds += dt;
 
-    // 1. Storm Hydrograph (Dynamic continuous storm cycle)
-    const cycleProgress = (this.elapsedSeconds % 300) / 300;
-    const stormPeakFactor = Math.sin(cycleProgress * Math.PI);
-    this.rainIntensity = Math.round(40 + stormPeakFactor * 85); // 40 mm/h up to 125 mm/h
-    this.inflow = Math.round(1500 + stormPeakFactor * 4800); // 1,500 m³/s up to 6,300 m³/s
+    // 1. Fixed precipitation for this run; the random value is chosen at start.
+    const stormPeakFactor = 0;
+    this.rainIntensity = this.stormBaseRain;
+    const baseInflow = 900 + this.stormBaseRain * 15;
+    const peakInflow = 1800 + this.stormPeakRain * 36;
+    this.inflow = Math.round(baseInflow + stormPeakFactor * (peakInflow - baseInflow));
 
     // 2. Outflow through Spillway Gates
     if (this.damBreached) {

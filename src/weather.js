@@ -16,8 +16,19 @@ export class VolumetricRainSystem {
 
     this.particleSystem = null;
     this.rainDropTexture = this.generateDropletTexture();
-    this.boxDimensions = new Cesium.Cartesian3(1400.0, 1400.0, 450.0);
-    this.currentEmissionRate = 700.0;
+    this.boxDimensions = new Cesium.Cartesian3(1800.0, 1800.0, 650.0);
+    // Rain particles are prepared up front, but remain off during the descent.
+    // They are ramped in only once the camera arrives at the dam.
+    this.currentEmissionRate = 0.0;
+    this._isRaining = false;
+    this._requestedIntensity = 0;
+    this._rainOverlay = null;
+    this._rainDrops = [];
+    this._rainOverlayFrame = null;
+    this._screenRainIntensity = 0;
+    this._gustEndsAt = 0;
+    this._nextGustAt = 0;
+    this._gustStrength = 0;
 
     this.initParticleSystem();
     this.initAtmosphericFog();
@@ -78,12 +89,14 @@ export class VolumetricRainSystem {
         maximumParticleLife: 1.2,
         minimumSpeed: 20.0,
         maximumSpeed: 35.0,
-        imageSize: new Cesium.Cartesian2(4.0, 22.0),
+        imageSize: new Cesium.Cartesian2(6.0, 32.0),
         emissionRate: this.currentEmissionRate,
         emitter: new Cesium.BoxEmitter(this.boxDimensions),
         modelMatrix: modelMatrix,
-        lifetime: 16.0,
+        // Do not give the system a short lifetime: it is created before the
+        // cinematic flight and must still be ready when the dam is reached.
         loop: true,
+        show: false,
         updateCallback: updateParticle
       });
 
@@ -103,14 +116,191 @@ export class VolumetricRainSystem {
     this.particleSystem.modelMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(originCartesian);
   }
 
+  /**
+   * Instantly sets rain emission rate from a mm/hr value.
+   * @param {number} mmHr  0 – 120+ mm/hr
+   */
   setIntensity(mmHr) {
+    this._requestedIntensity = mmHr;
+    if (!this.particleSystem || !this._isRaining) return;
+    const normalized = Math.max(0, Math.min(1.0, mmHr / 120.0));
+    this._screenRainIntensity = normalized;
+    this._apply3DRainAppearance(normalized);
+  }
+
+  /**
+   * Smoothly ramps rain from current emission rate to a target mm/hr value
+   * over the given duration.  Used by the opening sequence to avoid a
+   * sudden particle system jump that breaks immersion.
+   *
+   * @param {number} targetMmHr  Target intensity in mm/hr
+   * @param {number} durationMs  Ramp duration in milliseconds
+   */
+  startRainGradually(targetMmHr, durationMs) {
     if (!this.particleSystem) return;
-    const normalized = Math.max(0.1, Math.min(1.0, mmHr / 120.0));
-    this.currentEmissionRate = normalized * 850.0;
+
+    this._isRaining = true;
+    this._requestedIntensity = targetMmHr;
+    this.particleSystem.show = true;
+    this._startScreenRain();
+
+    // Cancel any in-progress ramp
+    if (this._rampRafId) cancelAnimationFrame(this._rampRafId);
+
+    const startRate = this.currentEmissionRate;
+    const targetNorm = Math.max(0.0, Math.min(1.0, targetMmHr / 120.0));
+    const targetRate = targetNorm * 1200.0;
+    const startTime = performance.now();
+
+    const ramp = (now) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1.0, elapsed / durationMs);
+
+      // Ease-in-out cubic for a natural feel
+      const easedT = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+      this.currentEmissionRate = startRate + (targetRate - startRate) * easedT;
+      this._screenRainIntensity = targetNorm * easedT;
+      if (this.particleSystem) {
+        this._apply3DRainAppearance(targetNorm * easedT);
+      }
+
+      if (t < 1.0) {
+        this._rampRafId = requestAnimationFrame(ramp);
+      } else {
+        this._rampRafId = null;
+      }
+    };
+
+    this._rampRafId = requestAnimationFrame(ramp);
+  }
+
+  // Camera-facing streaks guarantee that rain remains readable at the dam,
+  // even when terrain depth or particle culling hides the 3D volume.
+  _startScreenRain() {
+    if (this._rainOverlayFrame) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.id = 'rainOverlay';
+    canvas.style.cssText = [
+      'position: fixed', 'inset: 0', 'pointer-events: none',
+      'z-index: 425', 'mix-blend-mode: screen',
+    ].join('; ');
+    document.body.appendChild(canvas);
+    this._rainOverlay = canvas;
+    this._rainDrops = Array.from({ length: 360 }, () => this._newScreenDrop(true));
+
+    const draw = () => {
+      if (!this._rainOverlay) return;
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      // Rain is a local dam effect, not a globe/space effect. Hide both the
+      // visual overlay and the Cesium particles when the camera pulls back.
+      const isNearDam = this._isCameraNearDam();
+      if (this.particleSystem) this.particleSystem.show = this._isRaining && isNearDam;
+      const now = performance.now();
+      const dynamicRain = this._getDynamicRainIntensity(now);
+      // Treat 40 mm/hr as a gentle shower and 120 mm/hr as a true downpour.
+      const rainFactor = Math.max(0, Math.min(1, (dynamicRain * 120 - 40) / 80));
+      const visibleCount = isNearDam
+        ? Math.round(24 + (this._rainDrops.length - 24) * rainFactor)
+        : 0;
+      for (let i = 0; i < visibleCount; i++) {
+        const drop = this._rainDrops[i];
+        const windMultiplier = 0.72 + 0.32 * Math.sin(now * 0.0007) + this._gustStrength * 0.22;
+        const speedMultiplier = 0.62 + rainFactor * 0.90 + this._gustStrength * 0.12;
+        const lengthMultiplier = 0.58 + rainFactor * 0.88;
+        drop.y += drop.speed * speedMultiplier;
+        drop.x -= drop.wind * speedMultiplier * windMultiplier;
+        if (drop.y > height + drop.length || drop.x < -20) {
+          Object.assign(drop, this._newScreenDrop(false));
+        }
+        const length = drop.length * lengthMultiplier;
+        const gradient = ctx.createLinearGradient(drop.x, drop.y, drop.x - drop.wind * windMultiplier, drop.y + length);
+        gradient.addColorStop(0, 'rgba(180, 220, 255, 0)');
+        gradient.addColorStop(0.45, `rgba(205, 232, 255, ${Math.min(0.95, drop.alpha * (0.38 + rainFactor * 1.15))})`);
+        gradient.addColorStop(1, 'rgba(220, 240, 255, 0)');
+        ctx.strokeStyle = gradient;
+        ctx.lineWidth = drop.width * (0.55 + rainFactor * 0.95);
+        ctx.beginPath();
+        ctx.moveTo(drop.x, drop.y);
+        ctx.lineTo(drop.x - drop.wind * speedMultiplier * windMultiplier, drop.y + length);
+        ctx.stroke();
+      }
+      if (this.particleSystem) {
+        this.particleSystem.emissionRate = this.currentEmissionRate * (0.82 + this._gustStrength * 0.35);
+      }
+      this._rainOverlayFrame = requestAnimationFrame(draw);
+    };
+    this._rainOverlayFrame = requestAnimationFrame(draw);
+  }
+
+  _isCameraNearDam() {
+    const altitude = this.viewer?.camera?.positionCartographic?.height;
+    // At 9 km the weather should be out of view; dam and valley views remain rainy.
+    return Number.isFinite(altitude) && altitude < 9_000;
+  }
+
+  _getDynamicRainIntensity(now) {
+    if (now >= this._nextGustAt) {
+      this._gustStrength = 0;
+      this._nextGustAt = now + 1_800 + Math.random() * 4_000;
+      if (Math.random() < 0.58) {
+        this._gustStrength = 0.35 + Math.random() * 0.65;
+        this._gustEndsAt = now + 500 + Math.random() * 1_400;
+      }
+    }
+
+    let gust = 0;
+    if (now < this._gustEndsAt) {
+      // Smooth burst envelope: rain rises, sheets across the scene, then eases.
+      const progress = 1 - (this._gustEndsAt - now) / 1_900;
+      gust = this._gustStrength * Math.sin(Math.max(0, Math.min(1, progress)) * Math.PI);
+    } else {
+      this._gustStrength *= 0.94;
+    }
+
+    const naturalLull = 0.84 + 0.10 * Math.sin(now * 0.0013) + 0.06 * Math.sin(now * 0.0037);
+    return Math.max(0, Math.min(1, this._screenRainIntensity * (naturalLull + gust)));
+  }
+
+  _apply3DRainAppearance(normalized) {
+    if (!this.particleSystem) return;
+    this.currentEmissionRate = normalized * 1200.0;
     this.particleSystem.emissionRate = this.currentEmissionRate;
+    this.particleSystem.imageSize = new Cesium.Cartesian2(
+      2.5 + normalized * 5.5,
+      14 + normalized * 34
+    );
+    this.particleSystem.startColor = new Cesium.Color(0.85, 0.92, 1.0, 0.18 + normalized * 0.68);
+  }
+
+  _newScreenDrop(randomY) {
+    return {
+      x: Math.random() * window.innerWidth,
+      y: randomY ? Math.random() * window.innerHeight : -30,
+      length: 14 + Math.random() * 22,
+      speed: 13 + Math.random() * 16,
+      wind: 1.5 + Math.random() * 3.5,
+      width: 0.7 + Math.random() * 0.8,
+      alpha: 0.30 + Math.random() * 0.35,
+    };
   }
 
   destroy() {
+    if (this._rainOverlayFrame) cancelAnimationFrame(this._rainOverlayFrame);
+    if (this._rainOverlay?.parentNode) this._rainOverlay.parentNode.removeChild(this._rainOverlay);
+    this._rainOverlay = null;
+    this._rainOverlayFrame = null;
     if (this.particleSystem && this.viewer && this.viewer.scene) {
       this.viewer.scene.primitives.remove(this.particleSystem);
       this.particleSystem = null;
