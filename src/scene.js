@@ -9,15 +9,15 @@ let villageEntityMap = new Map();
 
 export const CAMERA_VIEWS = {
   DAM_CLOSE: {
-    destination: Cesium.Cartesian3.fromDegrees(75.7288, 32.4398, 650),
+    destination: Cesium.Cartesian3.fromDegrees(70.4846, 22.7155, 600),
     orientation: {
-      heading: Cesium.Math.toRadians(25), // Looking straight at the spillway chute and gates
+      heading: Cesium.Math.toRadians(25),
       pitch: Cesium.Math.toRadians(-20),
       roll: 0
     }
   },
   UPSTREAM_RESERVOIR: {
-    destination: Cesium.Cartesian3.fromDegrees(75.7600, 32.4800, 14000),
+    destination: Cesium.Cartesian3.fromDegrees(70.5200, 22.6800, 14000),
     orientation: {
       heading: Cesium.Math.toRadians(190),
       pitch: Cesium.Math.toRadians(-45),
@@ -25,7 +25,7 @@ export const CAMERA_VIEWS = {
     }
   },
   DOWNSTREAM_VALLEY: {
-    destination: Cesium.Cartesian3.fromDegrees(75.7000, 32.4100, 8500),
+    destination: Cesium.Cartesian3.fromDegrees(70.4400, 22.7500, 8500),
     orientation: {
       heading: Cesium.Math.toRadians(140),
       pitch: Cesium.Math.toRadians(-38),
@@ -33,7 +33,7 @@ export const CAMERA_VIEWS = {
     }
   },
   OVERVIEW: {
-    destination: Cesium.Cartesian3.fromDegrees(75.7500, 32.5500, 48000),
+    destination: Cesium.Cartesian3.fromDegrees(70.4846, 22.7155, 48000),
     orientation: {
       heading: Cesium.Math.toRadians(0),
       pitch: Cesium.Math.toRadians(-65),
@@ -155,7 +155,7 @@ export function flyToGlobalView(duration = 2.5) {
 }
 
 /**
- * One continuous cinematic flight through the storm layer to Ranjit Sagar Dam.
+ * One continuous cinematic flight through the storm layer to Aji 4 Dam.
  * The longer duration gives the cloud veil and fog time to build naturally,
  * without the pauses caused by chaining several independent camera flights.
  */

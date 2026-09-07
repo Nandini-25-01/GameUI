@@ -1,16 +1,16 @@
 // List of dams supported or planned in the simulation
 export const DAMS_DATA = [
   {
-    id: "ranjit-sagar",
-    name: "Ranjit Sagar Dam",
+    id: "aji4",
+    name: "Aji 4 Dam",
     alias: "Thein Dam",
     river: "Ravi River",
     location: "Punjab / Jammu & Kashmir",
-    status: "active", // Only Ranjit Sagar is playable right now
+    status: "active", // Only Aji 4 is playable right now
     coordinates: {
-      longitude: 75.72952783,
-      latitude: 32.44319075,
-      height: 7000,
+      longitude: 70.48465074,
+      latitude: 22.71558032,
+      height: 600,
       heading: 15,
       pitch: -35,
       roll: 0
@@ -19,12 +19,12 @@ export const DAMS_DATA = [
       type: "Earth-Core Rockfill Dam",
       height: "160 m (525 ft)",
       length: "617 m (2,024 ft)",
-      catchmentArea: "6,115 km²",
+      catchmentArea: "1,789.34 km²",
       reservoirCapacity: "3,280 million m³",
       installedCapacity: "600 MW (4 x 150 MW)"
     },
-    reservoirGeoJson: "/data/reservoir/reservoir.geojson",
-    catchmentGeoJson: "/data/catchment/catchment.geojson"
+    reservoirGeoJson: "/data/aji4/inundation_mask.geojson",
+    catchmentGeoJson: "/data/aji4/catchment.geojson"
   },
   {
     id: "tehri-dam",

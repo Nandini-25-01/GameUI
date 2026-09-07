@@ -6,45 +6,45 @@
 
 export const DOWNSTREAM_VILLAGES = [
   {
-    id: "thein",
-    name: "Thein Village",
-    distanceKm: 2.2,
+    id: "alpha",
+    name: "Targhadi",
+    distanceKm: 2.0,
     population: 1850,
     safeCapacityM3s: 1500, // River capacity before bank overflow
-    coordinates: { longitude: 75.7190, latitude: 32.4350 },
+    coordinates: { longitude: 70.4720, latitude: 22.7281 },
     floodDepth: 0,
     casualties: 0,
     status: "Safe"
   },
   {
-    id: "shahpur",
-    name: "Shahpur Kandi",
-    distanceKm: 6.8,
+    id: "beta",
+    name: "Paddhari",
+    distanceKm: 5.0,
     population: 5200,
     safeCapacityM3s: 2400,
-    coordinates: { longitude: 75.6980, latitude: 32.4180 },
+    coordinates: { longitude: 70.4531, latitude: 22.7470 },
     floodDepth: 0,
     casualties: 0,
     status: "Safe"
   },
   {
-    id: "jugial",
-    name: "Jugial Settlement",
-    distanceKm: 11.5,
+    id: "gamma",
+    name: "Khakhra",
+    distanceKm: 8.0,
     population: 9800,
     safeCapacityM3s: 3200,
-    coordinates: { longitude: 75.6790, latitude: 32.3950 },
+    coordinates: { longitude: 70.4342, latitude: 22.7659 },
     floodDepth: 0,
     casualties: 0,
     status: "Safe"
   },
   {
-    id: "madhopur",
-    name: "Madhopur Plain",
-    distanceKm: 18.0,
+    id: "delta",
+    name: "Rampar",
+    distanceKm: 12.0,
     population: 16500,
-    safeCapacityM3s: 4200,
-    coordinates: { longitude: 75.6350, latitude: 32.3680 },
+    safeCapacityM3s: 4800,
+    coordinates: { longitude: 70.4090, latitude: 22.7911 },
     floodDepth: 0,
     casualties: 0,
     status: "Safe"

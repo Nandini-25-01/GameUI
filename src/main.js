@@ -71,8 +71,8 @@ async function bootstrap() {
     cloudSystem = new CloudSystem(viewer, {
       // Centre particles on the playable dam; the former catchment anchor was
       // far enough away that the camera could miss most visible puffs.
-      anchorLongitude: 75.7288,
-      anchorLatitude:  32.4398,
+      anchorLongitude: 70.4846,
+      anchorLatitude:  22.7155,
     });
     cloudSystem.start();
     lightningSystem.setCloudSystem(cloudSystem);
@@ -139,6 +139,11 @@ async function bootstrap() {
       // Load clean reservoir survey polygon
       if (dam.reservoirGeoJson && viewer) {
         await loadReservoirLayer(viewer, dam.reservoirGeoJson);
+      }
+      
+      // Load catchment boundary
+      if (dam.catchmentGeoJson && viewer) {
+        await loadCatchmentLayer(viewer, dam.catchmentGeoJson);
       }
 
     },

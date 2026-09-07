@@ -22,7 +22,7 @@ export class Dam3DStructure {
 
     // Elegant dam locator pin on the actual satellite dam structure
     const damPin = this.viewer.entities.add({
-      name: "Ranjit Sagar Dam - Spillway Gate Complex",
+      name: "Aji 4 Dam - Spillway Gate Complex",
       position: Cesium.Cartesian3.fromDegrees(longitude, latitude, 540),
       point: {
         pixelSize: 12,
@@ -31,7 +31,7 @@ export class Dam3DStructure {
         outlineWidth: 2
       },
       label: {
-        text: "🚩 Spillway Gates (Ranjit Sagar Dam)",
+        text: "🚩 Spillway Gates (Aji 4 Dam)",
         font: '600 13px -apple-system, sans-serif',
         fillColor: Cesium.Color.WHITE,
         outlineColor: Cesium.Color.BLACK,

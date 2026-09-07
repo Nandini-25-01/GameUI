@@ -2,7 +2,7 @@
  * cloudSystem.js — 3D Volumetric Cloud Layer for Opening Sequence
  * ===============================================================
  * Simulates flying through a real storm cloud layer during the cinematic
- * descent from space toward the Ranjit Sagar Dam catchment.
+ * descent from space toward the Aji 4 Dam catchment.
  *
  * Technique:
  *   Three altitude-tiered CesiumJS ParticleSystem rings produce genuine 3D
@@ -34,10 +34,10 @@ import * as Cesium from 'cesium';
 export const CLOUD_CONFIG = {
 
   // ── Anchor: geographic centre of the cloud layer ──────────────────────────
-  /** Longitude of the cloud layer centre (Ranjit Sagar Dam catchment region). */
-  anchorLongitude:      75.82,
+  /** Longitude of the cloud layer centre (Aji 4 Dam catchment region). */
+  anchorLongitude:      70.4846,
   /** Latitude of the cloud layer centre. */
-  anchorLatitude:       32.55,
+  anchorLatitude:       22.7155,
 
   // ── Cloud layer altitude thresholds ──────────────────────────────────────
   /** Camera altitude (m) at which the cloud layer begins. */

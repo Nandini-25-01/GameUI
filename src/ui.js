@@ -58,7 +58,7 @@ function renderDamSelectionModal() {
       });
     } else {
       card.addEventListener('click', () => {
-        showToast(`🔒 ${dam.name} is not available yet. Only Ranjit Sagar Dam is playable.`);
+        showToast(`🔒 ${dam.name} is not available yet. Only Aji 4 Dam is playable.`);
       });
     }
 
@@ -93,15 +93,72 @@ export function showSelectionModal() {
 }
 
 function setupSimulationEventListeners() {
-  // Gate Slider
-  const gateSlider = document.getElementById('gateSlider');
+  // Rotary Gate Knob
+  const gateKnob = document.getElementById('gateKnob');
   const gatePercentDisplay = document.getElementById('gatePercentDisplay');
+  const gateFlowDisplay = document.getElementById('gateFlowDisplay');
+  const MAX_Q = 8500; // max capacity in m³/s
 
-  if (gateSlider) {
-    gateSlider.addEventListener('input', (e) => {
-      const val = parseInt(e.target.value, 10);
-      if (gatePercentDisplay) gatePercentDisplay.innerText = `${val}%`;
-      if (callbacks.onGateChange) callbacks.onGateChange(val);
+  function updateKnob(percent) {
+    const val = Math.max(0, Math.min(100, Math.round(percent)));
+    // Map 0-100% to -135deg to +135deg
+    const deg = (val / 100) * 270 - 135;
+    if (gateKnob) gateKnob.style.transform = `rotate(${deg}deg)`;
+    if (gatePercentDisplay) gatePercentDisplay.innerText = `${val}%`;
+    
+    // Calculate continuous 0-Q discharge
+    const qValue = Math.round((val / 100) * MAX_Q);
+    if (gateFlowDisplay) gateFlowDisplay.innerText = `${qValue.toLocaleString()} m³/s`;
+    
+    if (callbacks.onGateChange) callbacks.onGateChange(val);
+  }
+
+  if (gateKnob) {
+    let isDragging = false;
+    let knobCenter = { x: 0, y: 0 };
+
+    gateKnob.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      const rect = gateKnob.getBoundingClientRect();
+      knobCenter.x = rect.left + rect.width / 2;
+      knobCenter.y = rect.top + rect.height / 2;
+      gateKnob.setPointerCapture(e.pointerId);
+      
+      // Run move once to jump to clicked position immediately
+      handlePointerMove(e);
+    });
+
+    const handlePointerMove = (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - knobCenter.x;
+      const dy = e.clientY - knobCenter.y;
+      
+      // Math.atan2 gives angle from X axis.
+      let angle = Math.atan2(dy, dx) * 180 / Math.PI;
+      angle += 90; // Shift 0 to top (12 o'clock)
+      
+      if (angle < -180) angle += 360;
+      if (angle > 180) angle -= 360;
+      
+      // Clamp between -135 and 135
+      if (angle > 135) angle = 135;
+      if (angle < -135) angle = -135;
+      
+      // Map -135..135 to 0..100
+      const percent = ((angle + 135) / 270) * 100;
+      updateKnob(percent);
+    };
+
+    gateKnob.addEventListener('pointermove', handlePointerMove);
+
+    gateKnob.addEventListener('pointerup', (e) => {
+      isDragging = false;
+      gateKnob.releasePointerCapture(e.pointerId);
+    });
+    
+    gateKnob.addEventListener('pointercancel', (e) => {
+      isDragging = false;
+      gateKnob.releasePointerCapture(e.pointerId);
     });
   }
 
@@ -109,9 +166,7 @@ function setupSimulationEventListeners() {
   document.querySelectorAll('.preset-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const percent = parseInt(btn.getAttribute('data-val'), 10);
-      if (gateSlider) gateSlider.value = percent;
-      if (gatePercentDisplay) gatePercentDisplay.innerText = `${percent}%`;
-      if (callbacks.onGateChange) callbacks.onGateChange(percent);
+      updateKnob(percent);
     });
   });
 

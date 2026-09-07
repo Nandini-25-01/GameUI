@@ -18,21 +18,25 @@ export async function loadReservoirLayer(viewer, geoJsonUrl = '/data/reservoir/r
 
   try {
     reservoirDataSource = await Cesium.GeoJsonDataSource.load(geoJsonUrl, {
-      stroke: Cesium.Color.fromCssColorString('#0284c7'),
-      fill: Cesium.Color.fromCssColorString('#0ea5e9').withAlpha(0.55),
-      strokeWidth: 3,
       clampToGround: true
     });
 
-    // Style the polygon entities for realistic static water body rendering
+    // Style the polygon entities with a realistic animated water material
     const entities = reservoirDataSource.entities.values;
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (entity.polygon) {
-        entity.polygon.material = Cesium.Color.fromCssColorString('#0ea5e9').withAlpha(0.55);
-        entity.polygon.outline = true;
-        entity.polygon.outlineColor = Cesium.Color.fromCssColorString('#0284c7');
-        entity.polygon.outlineWidth = 3;
+        entity.polygon.material = new Cesium.WaterMaterialProperty({
+          baseWaterColor: Cesium.Color.fromCssColorString('#1e3a8a').withAlpha(0.6),
+          blendColor: Cesium.Color.fromCssColorString('#3b82f6').withAlpha(0.4),
+          frequency: 800.0,
+          animationSpeed: 0.02,
+          amplitude: 8.0,
+          normalMap: Cesium.buildModuleUrl('Assets/Textures/waterNormals.jpg')
+        });
+        
+        // Remove the harsh outline
+        entity.polygon.outline = false;
         entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
       }
     }
