@@ -630,29 +630,147 @@
       color: #f87171;
     }
 
-    /* Camera Preset Bar */
-    .camera-bar {
+    /* Camera Preset Bar & POV Modes */
+    .pov-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
       display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .camera-bar-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 6px;
-      margin-top: 4px;
+      margin-top: 2px;
     }
 
     .cam-btn {
-      flex: 1;
-      padding: 6px 0;
-      font-size: 10px;
+      padding: 7px 8px;
+      font-size: 11px;
       font-weight: 600;
-      background: rgba(255, 255, 255, 0.06);
+      background: rgba(255, 255, 255, 0.05);
       border: 1px solid var(--panel-border);
-      border-radius: 6px;
+      border-radius: 8px;
       color: #cbd5e1;
       cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
     }
 
-    .cam-btn:hover, .cam-btn.active {
-      background: rgba(56, 189, 248, 0.25);
+    .cam-btn:hover {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #fff;
+    }
+
+    .cam-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.35), rgba(14, 165, 233, 0.2));
       border-color: var(--primary);
       color: #fff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+    }
+
+    .cam-btn.btn-pov {
+      border-left: 3px solid var(--primary);
+    }
+
+    /* Water Depth Legend */
+    .depth-legend-box {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 4px;
+    }
+
+    .depth-legend-header {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .depth-gradient-bar {
+      height: 8px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #10b981 0%, #06b6d4 30%, #2563eb 65%, #1e1b4b 90%, #ef4444 100%);
+      width: 100%;
+    }
+
+    .depth-tiers-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9px;
+      color: var(--text-muted);
+    }
+
+    .depth-tier-chip {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .dot-cyan { color: #06b6d4; }
+    .dot-blue { color: #2563eb; }
+    .dot-crimson { color: #ef4444; }
+
+    /* Evacuation Status Banner */
+    .evac-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 10.5px;
+      color: #a7f3d0;
+      margin-top: 4px;
+    }
+
+    .evac-banner.alert-active {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+
+    /* Radar Toggle Button */
+    .radar-btn {
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 6px;
+      color: #38bdf8;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.2s;
+    }
+
+    .radar-btn:hover {
+      background: rgba(56, 189, 248, 0.28);
+    }
+
+    .radar-btn.off {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: var(--panel-border);
+      color: var(--text-muted);
     }
 
     /* Game Over Modal */
@@ -854,15 +972,16 @@
       <div class="deck-brand">
         <span style="font-size: 20px;">🌊</span>
         <div>
-          <div class="deck-dam-title">Ranjit Sagar Dam Spillway</div>
-          <span style="font-size: 11px; color: var(--text-muted);">Monsoon Flood Dispatch Center</span>
+          <div class="deck-dam-title" id="deckDamTitle">Aji 4 Dam Spillway</div>
+          <span style="font-size: 11px; color: var(--text-muted);">Monsoon Flood Operations & Inundation Control</span>
         </div>
       </div>
 
       <div class="deck-weather">
         <div class="weather-stat">
-          <span>🌧️ Rain Intensity:</span> <b id="hudRain">65 mm/h</b>
+          <span>🌧️ Precipitation:</span> <b id="hudRain">65 mm/h</b>
         </div>
+        <button class="radar-btn" id="toggleRadarBtn" title="Toggle Doppler Precipitation Radar Overlay">📡 Radar: ON</button>
       </div>
 
       <div class="deck-actions">
@@ -876,13 +995,13 @@
 
     <!-- Main Deck Layout -->
     <div class="deck-main-area">
-      <!-- Left Panel: Spillway Controls & Reservoir Gauges -->
+      <!-- Left Panel: Spillway Controls, Telemetry & POVs -->
       <div class="deck-left-panel">
         <!-- Kill Count Score -->
         <div class="score-card">
           <div>
             <div class="score-label">Score (Downstream Casualties)</div>
-            <div style="font-size: 11px; color: var(--text-muted);">Goal: Keep as close to 0 as possible</div>
+            <div style="font-size: 11px; color: var(--text-muted);">Goal: Zero casualties through early flood gate dispatch</div>
           </div>
           <div class="score-value" id="totalKillCount">0</div>
         </div>
@@ -934,27 +1053,52 @@
           </div>
         </div>
 
-        <!-- Camera Views -->
+        <!-- Water Depth Gradient Legend -->
+        <div class="depth-legend-box">
+          <div class="depth-legend-header">
+            <span>Water Depth Gradient</span>
+            <span style="color: var(--primary);">Flood Tiers</span>
+          </div>
+          <div class="depth-gradient-bar"></div>
+          <div class="depth-tiers-row">
+            <span class="depth-tier-chip"><b class="dot-cyan">●</b> &lt;0.5m (Shallow)</span>
+            <span class="depth-tier-chip"><b class="dot-blue">●</b> 0.5-1.5m (Moderate)</span>
+            <span class="depth-tier-chip"><b class="dot-crimson">●</b> &gt;1.5m (Critical)</span>
+          </div>
+        </div>
+
+        <!-- Camera Vantage POVs -->
         <div>
-          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">Camera Angle:</div>
-          <div class="camera-bar">
-            <button class="cam-btn active" data-view="DAM_CLOSE">🎦 Spillway Gates</button>
-            <button class="cam-btn" data-view="UPSTREAM_RESERVOIR">🌊 Reservoir</button>
-            <button class="cam-btn" data-view="DOWNSTREAM_VALLEY">🏘️ Valley</button>
-            <button class="cam-btn" data-view="OVERVIEW">🛰️ Overview</button>
+          <div class="pov-title">
+            <span>Camera Vantage Point (POV)</span>
+            <span style="font-size: 10px; color: var(--text-muted);">Click to switch view</span>
+          </div>
+          <div class="camera-bar-grid">
+            <button class="cam-btn btn-pov active" data-view="GATE_FLOW_POV">🚪 Gate Flow POV</button>
+            <button class="cam-btn btn-pov" data-view="DISTRICT_POV">🏘️ District POV</button>
+            <button class="cam-btn btn-pov" data-view="CATCHMENT_POV">🏔️ Catchment Basin</button>
+            <button class="cam-btn btn-pov" data-view="EAGLE_EYE_VILLAGES">🦅 Eagle Eye (Villages)</button>
+            <button class="cam-btn" data-view="UPSTREAM_RESERVOIR">🌊 Reservoir Lake</button>
+            <button class="cam-btn" data-view="OVERVIEW">🛰️ Satellite View</button>
           </div>
         </div>
       </div>
 
-      <!-- Right Panel: Downstream Village Status -->
+      <!-- Right Panel: Downstream Village Status & Evacuation Routes -->
       <div class="deck-right-panel">
         <div class="right-panel-title">
           <span>Downstream Settlements</span>
-          <span style="font-size: 10px; color: var(--text-muted);">River Ravi Basin</span>
+          <span style="font-size: 10px; color: var(--text-muted);" id="riverBasinSub">Aji River Basin</span>
+        </div>
+
+        <!-- Evacuation Route Status Banner -->
+        <div class="evac-banner" id="evacBanner">
+          <span>🛡️ Evacuation Routes Ready</span>
+          <span style="font-size: 10px; font-weight: 700;">4 Safe Shelters</span>
         </div>
 
         <div class="village-list" id="villageStatusList">
-          <!-- Populated by src/ui.js -->
+          <!-- Populated by src/ui.js with live depth, casualty count, and shelter evacuation routes -->
         </div>
       </div>
     </div>

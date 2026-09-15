@@ -73,6 +73,12 @@ function selectDam(dam) {
   const gameDeck = document.getElementById('gameControlDeck');
   if (gameDeck) gameDeck.classList.remove('hidden');
 
+  const deckDamTitle = document.getElementById('deckDamTitle');
+  if (deckDamTitle) deckDamTitle.innerText = `${dam.name} Spillway`;
+
+  const riverBasinSub = document.getElementById('riverBasinSub');
+  if (riverBasinSub) riverBasinSub.innerText = `${dam.river} Basin`;
+
   if (callbacks.onSelectDam) {
     callbacks.onSelectDam(dam);
   }
@@ -200,6 +206,18 @@ function setupSimulationEventListeners() {
     });
   }
 
+  // Radar Overlay Toggle
+  const toggleRadarBtn = document.getElementById('toggleRadarBtn');
+  if (toggleRadarBtn) {
+    let radarOn = true;
+    toggleRadarBtn.addEventListener('click', () => {
+      radarOn = !radarOn;
+      if (callbacks.onToggleRadar) callbacks.onToggleRadar(radarOn);
+      toggleRadarBtn.innerText = radarOn ? '📡 Radar: ON' : '📡 Radar: OFF';
+      toggleRadarBtn.classList.toggle('off', !radarOn);
+    });
+  }
+
   document.querySelectorAll('.speed-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
@@ -272,19 +290,63 @@ export function updateGameHUD(metrics) {
     timerEl.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   }
 
-  // 5. Downstream Village Table
+  // 5. Downstream Village Table & Evacuation Status
   const villageList = document.getElementById('villageStatusList');
+  const evacBanner = document.getElementById('evacBanner');
+
+  const hasFlooding = metrics.villages && metrics.villages.some(v => v.status === 'FLOODED');
+  const hasWarning = metrics.villages && metrics.villages.some(v => v.status === 'WARNING');
+
+  if (evacBanner) {
+    if (hasFlooding) {
+      evacBanner.className = 'evac-banner alert-active';
+      evacBanner.innerHTML = `<span>🚨 EMERGENCY: Flood Inundation Detected</span><span>Evacuations Active</span>`;
+    } else if (hasWarning) {
+      evacBanner.className = 'evac-banner alert-active';
+      evacBanner.innerHTML = `<span>⚠️ WARNING: River Flow Exceeds Bank Capacity</span><span>Routes Alert</span>`;
+    } else {
+      evacBanner.className = 'evac-banner';
+      evacBanner.innerHTML = `<span>🛡️ Evacuation Routes Clear</span><span>4 High-Ground Shelters Standby</span>`;
+    }
+  }
+
   if (villageList && metrics.villages) {
-    villageList.innerHTML = metrics.villages.map(v => `
-      <div class="village-row ${v.status === 'FLOODED' ? 'row-danger' : v.status === 'WARNING' ? 'row-warning' : 'row-safe'}">
-        <div class="v-name">
-          <span>${v.status === 'FLOODED' ? '🚨' : v.status === 'WARNING' ? '⚠️' : '🏡'}</span>
-          <span>${v.name}</span>
+    villageList.innerHTML = metrics.villages.map(v => {
+      let depthBadgeHtml = '';
+      if (v.floodDepth > 0) {
+        if (v.floodDepth < 0.5) {
+          depthBadgeHtml = `<span style="color: #67e8f9; font-weight:700;">💧 ${v.floodDepth}m (Shallow)</span>`;
+        } else if (v.floodDepth <= 1.5) {
+          depthBadgeHtml = `<span style="color: #93c5fd; font-weight:700;">🌊 ${v.floodDepth}m (Moderate)</span>`;
+        } else {
+          depthBadgeHtml = `<span style="color: #f87171; font-weight:700;">🚨 ${v.floodDepth}m (Critical)</span>`;
+        }
+      } else {
+        depthBadgeHtml = `<span style="color: #6ee7b7;">Safe (${v.distanceKm}km)</span>`;
+      }
+
+      const evacRouteText = v.status === 'FLOODED' 
+        ? `<span style="color: #fca5a5; font-size: 10px;">🏃 Evacuating to High Shelter</span>`
+        : v.status === 'WARNING'
+        ? `<span style="color: #fde047; font-size: 10px;">⚠️ Route on Alert</span>`
+        : `<span style="color: #86efac; font-size: 10px;">✅ Route Clear</span>`;
+
+      return `
+        <div class="village-row ${v.status === 'FLOODED' ? 'row-danger' : v.status === 'WARNING' ? 'row-warning' : 'row-safe'}">
+          <div style="display: flex; flex-direction: column; gap: 2px;">
+            <div class="v-name">
+              <span>${v.status === 'FLOODED' ? '🚨' : v.status === 'WARNING' ? '⚠️' : '🏡'}</span>
+              <span>${v.name}</span>
+            </div>
+            ${evacRouteText}
+          </div>
+          <div style="text-align: right;">
+            <div class="v-depth">${depthBadgeHtml}</div>
+            <div class="v-kills">${v.casualties > 0 ? `💀 ${v.casualties.toLocaleString()}` : '0 loss'}</div>
+          </div>
         </div>
-        <div class="v-depth">${v.floodDepth > 0 ? `${v.floodDepth}m flood` : 'Safe'}</div>
-        <div class="v-kills">${v.casualties > 0 ? `💀 ${v.casualties.toLocaleString()}` : '0'}</div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
   }
 
   // 6. Game Over Modal Trigger

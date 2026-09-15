@@ -8,6 +8,40 @@ let currentDamEntity = null;
 let villageEntityMap = new Map();
 
 export const CAMERA_VIEWS = {
+  // Primary user POVs
+  GATE_FLOW_POV: {
+    destination: Cesium.Cartesian3.fromDegrees(70.4860, 22.7142, 280),
+    orientation: {
+      heading: Cesium.Math.toRadians(325),
+      pitch: Cesium.Math.toRadians(-22),
+      roll: 0
+    }
+  },
+  DISTRICT_POV: {
+    destination: Cesium.Cartesian3.fromDegrees(70.4620, 22.7320, 1900),
+    orientation: {
+      heading: Cesium.Math.toRadians(315),
+      pitch: Cesium.Math.toRadians(-30),
+      roll: 0
+    }
+  },
+  CATCHMENT_POV: {
+    destination: Cesium.Cartesian3.fromDegrees(70.5380, 22.6720, 8500),
+    orientation: {
+      heading: Cesium.Math.toRadians(318),
+      pitch: Cesium.Math.toRadians(-36),
+      roll: 0
+    }
+  },
+  EAGLE_EYE_VILLAGES: {
+    destination: Cesium.Cartesian3.fromDegrees(70.4450, 22.7550, 9800),
+    orientation: {
+      heading: Cesium.Math.toRadians(0),
+      pitch: Cesium.Math.toRadians(-89.5),
+      roll: 0
+    }
+  },
+  // Additional standard camera views
   DAM_CLOSE: {
     destination: Cesium.Cartesian3.fromDegrees(70.4846, 22.7155, 600),
     orientation: {
