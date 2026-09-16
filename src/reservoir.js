@@ -26,14 +26,7 @@ export async function loadReservoirLayer(viewer, geoJsonUrl = '/data/reservoir/r
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (entity.polygon) {
-        entity.polygon.material = new Cesium.WaterMaterialProperty({
-          baseWaterColor: Cesium.Color.fromCssColorString('#1e3a8a').withAlpha(0.6),
-          blendColor: Cesium.Color.fromCssColorString('#3b82f6').withAlpha(0.4),
-          frequency: 800.0,
-          animationSpeed: 0.02,
-          amplitude: 8.0,
-          normalMap: Cesium.buildModuleUrl('Assets/Textures/waterNormals.jpg')
-        });
+        entity.polygon.material = Cesium.Color.fromCssColorString('#1d4ed8').withAlpha(0.65);
         
         // Remove the harsh outline
         entity.polygon.outline = false;

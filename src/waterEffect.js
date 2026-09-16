@@ -142,10 +142,13 @@ export class WaterFlowEffects {
    */
   createDistrictInundationZones(villages) {
     villages.forEach(v => {
+      const vLon = v.coordinates?.longitude ?? 70.4846;
+      const vLat = v.coordinates?.latitude ?? 22.7155;
+
       // Dynamic water logging elliptical cylinder for each village
       const waterLoggingEntity = this.viewer.entities.add({
         name: `${v.name} District Water Logging`,
-        position: Cesium.Cartesian3.fromDegrees(v.coordinates.longitude, v.coordinates.latitude, 175),
+        position: Cesium.Cartesian3.fromDegrees(vLon, vLat, 175),
         cylinder: {
           length: 0.2, // Extruded height
           topRadius: 350.0,
@@ -159,7 +162,7 @@ export class WaterFlowEffects {
       // Floating 3D Water Depth Badge over the district
       const depthBadge = this.viewer.entities.add({
         name: `${v.name} Water Depth Badge`,
-        position: Cesium.Cartesian3.fromDegrees(v.coordinates.longitude, v.coordinates.latitude, 230),
+        position: Cesium.Cartesian3.fromDegrees(vLon, vLat, 230),
         label: {
           text: `💧 Depth: 0.0m [Safe]`,
           font: 'bold 11px -apple-system, sans-serif',
@@ -182,7 +185,7 @@ export class WaterFlowEffects {
   createEvacuationRoutesAndShelters(villages) {
     EVACUATION_SHELTERS.forEach(shelter => {
       const village = villages.find(v => v.id === shelter.villageId);
-      if (!village) return;
+      if (!village || !village.coordinates) return;
 
       // 3A. Evacuation Route Polyline
       // Route originates in village center, weaves through safe terrain to high-ground shelter

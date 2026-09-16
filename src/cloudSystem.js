@@ -185,9 +185,60 @@ export class CloudSystem {
     // Scene preRender listener reference (for cleanup)
     this._preRenderListener = null;
     this._running           = false;
+    this._stormIntensity    = 1.0; // Dynamic storm intensity: 0 = clear/no clouds, 1 = full storm
   }
 
   // ── Public lifecycle ───────────────────────────────────────────────────────
+
+  /**
+   * Dynamically tunes cloud visibility, billboard opacity, particle emission,
+   * and fog according to weather/rainfall intensity (0.0 to 1.0).
+   * @param {number} intensity  0.0 (clear sky/dry day) – 1.0 (severe storm)
+   */
+  setStormIntensity(intensity) {
+    this._stormIntensity = Math.max(0, Math.min(1, intensity));
+
+    // 1. Distant Cloud Billboards (disappear completely on dry days / trace rain)
+    if (this._cloudBillboards) {
+      if (this._stormIntensity <= 0.08) {
+        this._cloudBillboards.show = false;
+      } else {
+        this._cloudBillboards.show = true;
+        const len = this._cloudBillboards.length;
+        const alphaScale = Math.min(1.0, (this._stormIntensity - 0.08) / 0.92);
+        for (let i = 0; i < len; i++) {
+          const b = this._cloudBillboards.get(i);
+          if (b) {
+            b.color = new Cesium.Color(
+              this._cfg.cloudColorR * 0.82,
+              this._cfg.cloudColorG * 0.84,
+              this._cfg.cloudColorB * 0.88,
+              (0.08 + alphaScale * 0.42) * (0.8 + (i % 5) * 0.1)
+            );
+          }
+        }
+      }
+    }
+
+    // 2. Cloud particle systems
+    this._particleSystems.forEach((ps, idx) => {
+      if (!ps) return;
+      if (this._stormIntensity <= 0.10) {
+        ps.show = false;
+        ps.emissionRate = 0;
+      } else {
+        ps.show = true;
+        const layer = this._cfg.layers[idx];
+        const alphaScale = (this._stormIntensity - 0.10) / 0.90;
+        ps.emissionRate = layer ? layer.particleCount * 2 * alphaScale : 0;
+      }
+    });
+
+    // 3. Screen veil
+    if (this._stormIntensity <= 0.08 && this._veil) {
+      this._veil.style.opacity = '0';
+    }
+  }
 
   /** Initialise particle systems and DOM overlay, then start the update loop. */
   start() {
@@ -306,6 +357,14 @@ export class CloudSystem {
       density = 0;
       this._phase = 'below';
     }
+
+    // Scale density by storm intensity (clouds clear when dry or trace rain)
+    const stormMult = (this._stormIntensity !== undefined) ? this._stormIntensity : 1.0;
+    if (stormMult <= 0.08) {
+      density = 0;
+    } else {
+      density = density * Math.min(1.0, (stormMult - 0.08) / 0.92);
+    }
     density = Math.max(0, Math.min(1, density));
 
     // ── Veil opacity ──────────────────────────────────────────────────────
@@ -319,10 +378,10 @@ export class CloudSystem {
 
     // ── Fog density ───────────────────────────────────────────────────────
     let targetFog;
-    if (this._phase === 'above') {
+    if (this._phase === 'above' || stormMult <= 0.08) {
       targetFog = cfg.clearFogDensity;
     } else if (this._phase === 'below') {
-      targetFog = cfg.stormBelowFogDensity;
+      targetFog = cfg.clearFogDensity + stormMult * (cfg.stormBelowFogDensity - cfg.clearFogDensity);
     } else {
       targetFog = cfg.clearFogDensity + density * (cfg.insideCloudFogDensity - cfg.clearFogDensity);
     }
@@ -372,17 +431,22 @@ export class CloudSystem {
   }
 
   /**
-   * Clouds always emit at full rate — they should be visible overhead from
-   * below, from within, and from above.  Altitude-driven density only
-   * controls the CSS veil + fog (the immersion effect when inside the cloud).
+   * Clouds scale according to weather intensity — completely stop on dry days
    */
   _updateLayerEmissionRates(globalDensity, cameraAlt) {
     const cfg = this._cfg;
+    const stormMult = (this._stormIntensity !== undefined) ? this._stormIntensity : 1.0;
     this._particleSystems.forEach((ps, idx) => {
       const layer = cfg.layers[idx];
       if (!ps || !layer) return;
-      // Always emit — full rate regardless of camera position
-      ps.emissionRate = layer.particleCount * 2;
+      if (stormMult <= 0.10) {
+        ps.show = false;
+        ps.emissionRate = 0;
+      } else {
+        ps.show = true;
+        const alphaScale = (stormMult - 0.10) / 0.90;
+        ps.emissionRate = layer.particleCount * 2 * alphaScale;
+      }
     });
   }
 

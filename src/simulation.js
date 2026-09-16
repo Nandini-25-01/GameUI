@@ -56,17 +56,18 @@ export class DamSimulation {
     this.reset();
   }
 
-  reset() {
+  reset(dam = null) {
+    this.dam = dam;
     // Physical state
     this.waterElevation = 520.0; // Normal starting elevation (meters MSL)
     this.minPoolElevation = 490.0;
     this.fullReservoirElevation = 527.9; // FRL
     this.crestElevation = 530.0; // Overtopping redline
-    this.reservoirAreaKm2 = 63.66; // ~63.66 km² water spread
+    this.reservoirAreaKm2 = dam?.catchmentAreaKm2 ? Math.max(25, dam.catchmentAreaKm2 * 0.035) : 63.66;
 
     // Gate & Flow variables
     this.gatePercent = 15; // Starting default: 15% open
-    this.maxSpillwayCapacity = 8500; // m³/s at FRL
+    this.maxSpillwayCapacity = dam?.catchmentAreaKm2 && dam.catchmentAreaKm2 > 10000 ? 16000 : 8500; // m³/s at FRL
     this.inflow = 2200; // m³/s
     this.outflow = 1275; // m³/s
     this.storageMillionM3 = 2750; // Current storage in million m³
@@ -81,8 +82,21 @@ export class DamSimulation {
     this.isPaused = false;
     this.simSpeed = 1; // 1x, 2x, 5x
 
-    // Score & Casualties
-    this.villages = JSON.parse(JSON.stringify(DOWNSTREAM_VILLAGES));
+    // Score & Casualties — populated dynamically for the selected dam
+    const baseLon = dam?.coordinates?.longitude || 70.4846;
+    const baseLat = dam?.coordinates?.latitude || 22.7155;
+    const villageList = (dam && dam.villages && dam.villages.length > 0) ? dam.villages : DOWNSTREAM_VILLAGES;
+    this.villages = JSON.parse(JSON.stringify(villageList)).map(v => {
+      const vLon = v.coordinates?.longitude ?? (v.offsetLon !== undefined ? baseLon + v.offsetLon : baseLon);
+      const vLat = v.coordinates?.latitude ?? (v.offsetLat !== undefined ? baseLat + v.offsetLat : baseLat);
+      return {
+        ...v,
+        coordinates: { longitude: vLon, latitude: vLat },
+        floodDepth: 0,
+        casualties: 0,
+        status: "Safe"
+      };
+    });
     this.totalKillCount = 0;
     this.damBreached = false;
     this.isGameOver = false;
@@ -92,14 +106,48 @@ export class DamSimulation {
     this.gamePhase = 'OBSERVATION'; 
     this.targetSimSeconds = 0;
     this.simulatedSeconds = 0;
+
+    // Historical Date Precipitation Mode (CSV driven)
+    this.isDateMode = false;
+    this.selectedDate = null;
+    this.dailyPrecipitationMm = 0;
+    this.dateInflowM3s = 2200;
+    this.dateIntensityMmHr = 65;
+  }
+
+  /**
+   * Sets historical precipitation from date selection in CSV dataset
+   */
+  setHistoricalPrecipitation(dateStr, dailyMm, inflowM3s, intensityMmHr) {
+    this.isDateMode = true;
+    this.selectedDate = dateStr;
+    this.dailyPrecipitationMm = Math.max(0, dailyMm);
+    this.dateInflowM3s = Math.max(40, inflowM3s);
+    this.dateIntensityMmHr = Math.max(0, intensityMmHr);
+    this.rainIntensity = this.dateIntensityMmHr;
+    this.inflow = Math.round(this.dateInflowM3s);
+  }
+
+  /**
+   * Clears historical precipitation and returns to default synthetic storm
+   */
+  clearHistoricalPrecipitation() {
+    this.isDateMode = false;
+    this.selectedDate = null;
+    this.dailyPrecipitationMm = 0;
+    this.rainIntensity = this.stormBaseRain;
+    this.inflow = Math.round(900 + this.stormBaseRain * 15);
   }
 
   /** Creates one fixed, random rainfall intensity for the whole game run. */
   randomizeStorm() {
+    this.isDateMode = false;
+    this.selectedDate = null;
     const intensity = Math.round(45 + Math.random() * 75); // 45–120 mm/hr
     this.stormBaseRain = intensity;
     this.stormPeakRain = intensity;
     this.rainIntensity = intensity;
+    this.inflow = Math.round(900 + this.stormBaseRain * 15);
     return { intensity };
   }
 
@@ -163,11 +211,15 @@ export class DamSimulation {
   }
 
   stepHydrology(dt) {
-    // 1. Fixed precipitation for this run
-    this.rainIntensity = this.stormBaseRain;
-    const baseInflow = 900 + this.stormBaseRain * 15;
-    const peakInflow = 1800 + this.stormPeakRain * 36;
-    this.inflow = Math.round(baseInflow); // simplified inflow
+    // 1. Precipitation & Catchment Inflow
+    if (this.isDateMode) {
+      this.rainIntensity = this.dateIntensityMmHr;
+      this.inflow = Math.round(this.dateInflowM3s);
+    } else {
+      this.rainIntensity = this.stormBaseRain;
+      const baseInflow = 900 + this.stormBaseRain * 15;
+      this.inflow = Math.round(baseInflow);
+    }
 
     // 2. Outflow through Spillway Gates
     if (this.damBreached) {
@@ -238,7 +290,10 @@ export class DamSimulation {
       isPaused: this.isPaused,
       simSpeed: this.simSpeed,
       villages: this.villages,
-      gamePhase: this.gamePhase
+      gamePhase: this.gamePhase,
+      isDateMode: this.isDateMode,
+      selectedDate: this.selectedDate,
+      dailyPrecipitationMm: this.dailyPrecipitationMm
     };
   }
 }

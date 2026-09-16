@@ -5,12 +5,13 @@ import * as Cesium from 'cesium';
  * Accurately placed on the real satellite dam location with clean, subtle spillway markers.
  */
 export class Dam3DStructure {
-  constructor(viewer, damOrigin) {
+  constructor(viewer, damOrigin, damName = "Spillway Gate Complex") {
     this.viewer = viewer;
     this.origin = damOrigin || {
-      longitude: 75.72952783,
-      latitude: 32.44319075
+      longitude: 70.4846,
+      latitude: 22.7155
     };
+    this.damName = damName;
     this.entities = [];
     this.currentGatePercent = 15;
 
@@ -22,7 +23,7 @@ export class Dam3DStructure {
 
     // Elegant dam locator pin on the actual satellite dam structure
     const damPin = this.viewer.entities.add({
-      name: "Aji 4 Dam - Spillway Gate Complex",
+      name: `${this.damName} - Spillway Gate Complex`,
       position: Cesium.Cartesian3.fromDegrees(longitude, latitude, 540),
       point: {
         pixelSize: 12,
@@ -31,7 +32,7 @@ export class Dam3DStructure {
         outlineWidth: 2
       },
       label: {
-        text: "🚩 Spillway Gates (Aji 4 Dam)",
+        text: `🚩 Spillway Gates (${this.damName})`,
         font: '600 13px -apple-system, sans-serif',
         fillColor: Cesium.Color.WHITE,
         outlineColor: Cesium.Color.BLACK,

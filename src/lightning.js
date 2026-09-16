@@ -131,9 +131,17 @@ class LightningScheduler {
 
     const intensity = this._stormState.intensity;
 
+    // No lightning or thunder during dry weather, clear sky, or light drizzle (< 0.35)
+    if (intensity < 0.35) {
+      this._timeoutId = setTimeout(() => {
+        if (this._running) this._scheduleNext();
+      }, 2500);
+      return;
+    }
+
     // Scale interval: intense storm → shorter gaps between events
-    // At intensity=0 → full interval range; at intensity=1 → ~half the range
-    const intervalScale = 1.0 - (intensity * 0.5);
+    const normalizedIntensity = Math.min(1.0, Math.max(0.0, (intensity - 0.35) / 0.65));
+    const intervalScale = 1.0 - (normalizedIntensity * 0.5);
     const minMs = this._cfg.minInterval * intervalScale;
     const maxMs = this._cfg.maxInterval * intervalScale;
     const waitMs = _randBetween(minMs, maxMs);
@@ -141,9 +149,13 @@ class LightningScheduler {
     this._timeoutId = setTimeout(() => {
       if (!this._running) return;
 
-      // Probability check — also gated by storm intensity
-      // Probability approaches full config value as intensity → 1
-      const effectiveProbability = this._cfg.eventProbability * Math.max(0.1, intensity);
+      if (this._stormState.intensity < 0.35) {
+        this._scheduleNext();
+        return;
+      }
+
+      // Probability check scaled by storm intensity above threshold
+      const effectiveProbability = this._cfg.eventProbability * (0.35 + normalizedIntensity * 0.65);
       if (Math.random() < effectiveProbability) {
         this._fireEvent();
       }
@@ -420,6 +432,7 @@ export class LightningSystem {
    * Call lightningSystem.triggerManual() in the browser console.
    */
   triggerManual() {
+    if (this._stormState.intensity < 0.35 || this._stormState.phase === 'calm') return;
     this._scheduler._fireEvent();
   }
 
@@ -442,8 +455,8 @@ export class LightningSystem {
   // ── Internal ──────────────────────────────────────────────────────────────
 
   _handleEvent(event) {
-    // Phase guard — no lightning during 'calm' phase
-    if (this._stormState.phase === 'calm') return;
+    // Phase guard — no lightning during 'calm' phase or low intensity
+    if (this._stormState.phase === 'calm' || this._stormState.intensity < 0.35) return;
 
     // Visual flash
     this._visual.triggerEvent(event);

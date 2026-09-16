@@ -198,11 +198,29 @@ export class VolumetricRainSystem {
 
   /**
    * Instantly sets rain emission rate from a mm/hr value.
+   * Accurately supports 0 mm/hr (clear dry weather) up to 120+ mm/hr (extreme downpour).
    * @param {number} mmHr  0 – 120+ mm/hr
    */
   setIntensity(mmHr) {
     this._requestedIntensity = mmHr;
-    if (!this.particleSystem || !this._isRaining) return;
+    if (mmHr <= 0) {
+      this._isRaining = false;
+      this._screenRainIntensity = 0;
+      this.currentEmissionRate = 0;
+      if (this.particleSystem) {
+        this.particleSystem.show = false;
+        this.particleSystem.emissionRate = 0;
+      }
+      return;
+    }
+
+    this._isRaining = true;
+    if (!this._rainOverlayFrame) {
+      this._startScreenRain();
+    }
+    if (this.particleSystem) {
+      this.particleSystem.show = this._isCameraNearDam();
+    }
     const normalized = Math.max(0, Math.min(1.0, mmHr / 120.0));
     this._screenRainIntensity = normalized;
     this._apply3DRainAppearance(normalized);
@@ -291,8 +309,8 @@ export class VolumetricRainSystem {
       const dynamicRain = this._getDynamicRainIntensity(now);
       // Treat 40 mm/hr as a gentle shower and 120 mm/hr as a true downpour.
       const rainFactor = Math.max(0, Math.min(1, (dynamicRain * 120 - 40) / 80));
-      const visibleCount = isNearDam
-        ? Math.round(24 + (this._rainDrops.length - 24) * rainFactor)
+      const visibleCount = (isNearDam && this._isRaining && this._screenRainIntensity > 0)
+        ? Math.round(12 + (this._rainDrops.length - 12) * rainFactor)
         : 0;
       for (let i = 0; i < visibleCount; i++) {
         const drop = this._rainDrops[i];

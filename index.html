@@ -232,6 +232,249 @@
       cursor: not-allowed;
     }
 
+    /* Dam Search Box */
+    .dam-search-box {
+      padding: 0 28px 12px 28px;
+      display: flex;
+      align-items: center;
+      position: relative;
+    }
+
+    .dam-search-box .search-icon {
+      position: absolute;
+      left: 42px;
+      font-size: 16px;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+
+    .dam-search-input {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 12px 16px 12px 42px;
+      color: #fff;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+
+    .dam-search-input:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.3);
+      background: rgba(15, 23, 42, 0.98);
+    }
+
+    .dam-search-input::placeholder {
+      color: #64748b;
+    }
+
+    /* GEE Precipitation Pipeline Overlay */
+    .pipeline-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(4, 7, 18, 0.40);
+      backdrop-filter: blur(4px);
+      z-index: 3000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      pointer-events: none;
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+
+    .pipeline-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .pipeline-card {
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.85) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85), 0 0 40px rgba(56, 189, 248, 0.2);
+      border-radius: 20px;
+      width: 100%;
+      max-width: 620px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.95); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .pipeline-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .pipeline-spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid rgba(56, 189, 248, 0.2);
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: spin 0.85s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .pipeline-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #38bdf8;
+      text-transform: uppercase;
+    }
+
+    .pipeline-subtitle {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-top: 3px;
+    }
+
+    .pipeline-progress-wrapper {
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      height: 8px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .pipeline-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8, #818cf8);
+      border-radius: 999px;
+      transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+    }
+
+    .pipeline-progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #94a3b8;
+      font-family: monospace;
+      margin-top: -10px;
+    }
+
+    .pipeline-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .p-step {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      transition: all 0.25s ease;
+    }
+
+    .p-step.active {
+      background: rgba(56, 189, 248, 0.08);
+      border-color: rgba(56, 189, 248, 0.4);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.15);
+    }
+
+    .p-step.completed {
+      background: rgba(16, 185, 129, 0.08);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .p-step-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.08);
+      color: #94a3b8;
+      flex-shrink: 0;
+    }
+
+    .p-step.active .p-step-icon {
+      background: rgba(56, 189, 248, 0.25);
+      color: #38bdf8;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+    }
+
+    .p-step.completed .p-step-icon {
+      background: rgba(16, 185, 129, 0.25);
+      color: #34d399;
+    }
+
+    .p-step-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .p-step-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    .p-step-desc {
+      font-size: 11px;
+      color: #64748b;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .p-step.active .p-step-desc {
+      color: #38bdf8;
+    }
+
+    .p-step.completed .p-step-desc {
+      color: #a7f3d0;
+    }
+
+    .p-step-status {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      color: #64748b;
+    }
+
+    .p-step.active .p-step-status {
+      background: rgba(56, 189, 248, 0.2);
+      color: #38bdf8;
+    }
+
+    .p-step.completed .p-step-status {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+    }
+
     /* In-Game Control Deck (Top / Left / Bottom) */
     .game-deck {
       position: absolute;
@@ -773,6 +1016,88 @@
       color: var(--text-muted);
     }
 
+    /* Historical Date Precipitation Control Deck */
+    .date-control-deck {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(13, 18, 30, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+      border-radius: 8px;
+      padding: 8px 14px;
+      margin-top: 8px;
+      pointer-events: auto;
+      transition: all 0.25s ease;
+      backdrop-filter: blur(8px);
+    }
+
+    .date-picker-input {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .date-picker-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 8px var(--primary-glow);
+    }
+
+    .date-chip-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .date-chip {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #cbd5e1;
+      border-radius: 14px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .date-chip:hover {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #fff;
+    }
+
+    .date-chip.active {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: #38bdf8;
+      color: #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.3);
+    }
+
+    .precip-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 6px;
+      padding: 4px 10px;
+      white-space: nowrap;
+    }
+
     /* Game Over Modal */
     .gameover-modal {
       position: absolute;
@@ -959,6 +1284,10 @@
         <h1><span>🏔️</span> Select Dam Simulation</h1>
         <p>Control radial spillway gates, manage extreme monsoon inflow, and protect downstream villages from floods.</p>
       </div>
+      <div class="dam-search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="damSearchInput" class="dam-search-input" placeholder="Search dam by name, state, or river basin (e.g. Bhakra, Aji, Jayakwadi, Sardar, Idukki)..." autocomplete="off" />
+      </div>
       <div class="dam-list" id="damList">
         <!-- Rendered by src/ui.js -->
       </div>
@@ -977,13 +1306,15 @@
         </div>
       </div>
 
-      <div class="deck-weather" style="display: flex; gap: 15px; align-items: center;">
-        <div class="weather-stat">
-          <span>⏳ Observation Phase:</span> <b id="hudTimer">01:00</b>
+      <div class="deck-weather" style="display: flex; gap: 10px; align-items: center;">
+        <div class="weather-stat" id="observationStatBox">
+          <span>⏳ Observation:</span> <b id="hudTimer">01:00</b>
         </div>
         <div class="weather-stat">
-          <span>🌧️ Precipitation:</span> <b id="hudRain">65 mm/h</b>
+          <span>🌧️ Rain:</span> <b id="hudRain">65 mm/h</b>
         </div>
+        <button class="radar-btn off" id="toggleDateModeBtn" title="Switch between default storm and historical date precipitation">📅 Date: OFF</button>
+        <button class="radar-btn off" id="toggleRadarBtn" title="Toggle Catchment Doppler Radar Heatmap">📡 Radar: OFF</button>
         <button class="radar-btn off" id="toggleCatchmentBtn" title="Toggle Catchment Boundary">🏞️ Catchment: OFF</button>
       </div>
 
@@ -997,6 +1328,26 @@
         </select>
         <button class="control-btn" id="executeBtn" style="background-color: var(--primary); color: #000; font-weight: bold;">⚡ Execute Decision</button>
         <button class="control-btn" id="changeDamBtn">🔄 Change Dam</button>
+      </div>
+    </div>
+
+    <!-- Historical Date Precipitation Control Deck (Visible when Date: ON) -->
+    <div class="date-control-deck hidden" id="dateControlDeck">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <span style="font-size: 12px; font-weight: 700; color: var(--primary); white-space: nowrap;">📅 Historical Date:</span>
+        <input type="date" id="precipDateInput" class="date-picker-input" min="2024-04-01" max="2025-05-31" value="2024-08-27">
+      </div>
+
+      <div class="date-chip-group" id="dateChipGroup">
+        <button class="date-chip active" data-date="2024-08-27">🚨 Peak Cloudburst (155.9 mm)</button>
+        <button class="date-chip" data-date="2024-08-26">🌧️ Heavy Storm (132.5 mm)</button>
+        <button class="date-chip" data-date="2024-07-16">🌦️ Moderate Monsoon (61.4 mm)</button>
+        <button class="date-chip" data-date="2024-04-13">💧 Trace Drizzle (0.1 mm)</button>
+        <button class="date-chip" data-date="2024-04-01">☀️ Dry / Clear (0.0 mm)</button>
+      </div>
+
+      <div class="precip-badge" id="datePrecipBadge">
+        <span>🌧️ <b>155.9 mm/day</b> (~95 mm/h peak) • 🌊 Inflow: <b>2,760 m³/s</b></span>
       </div>
     </div>
 
@@ -1118,12 +1469,71 @@
       <div class="go-subtitle" id="goSubtitle">Simulation completed.</div>
 
       <div class="go-score-box">
-        <div class="go-score-label">Final Kill Count</div>
+        <div class="go-score-label" id="goScoreLabel">Total Downstream Casualties</div>
         <div class="go-score-val" id="goScore">0 Casualties</div>
         <div class="go-grade" id="goGrade" style="margin-top: 8px;">Operator Rating: S</div>
       </div>
 
       <button class="select-btn btn-primary" id="restartBtn">🔄 Try Again / Replay Storm</button>
+    </div>
+  </div>
+
+  <!-- GEE Precipitation Pipeline Loading Overlay -->
+  <div class="pipeline-overlay hidden" id="pipelineLoadingOverlay">
+    <div class="pipeline-card">
+      <div class="pipeline-header">
+        <div class="pipeline-spinner"></div>
+        <div>
+          <div class="pipeline-title" id="pipelineTitle">INITIALIZING GEE PRECIPITATION PIPELINE</div>
+          <div class="pipeline-subtitle" id="pipelineSubtitle">Fetching satellite precipitation data and calibrating catchment runoff...</div>
+        </div>
+      </div>
+
+      <div class="pipeline-progress-wrapper">
+        <div class="pipeline-progress-bar" id="pipelineProgressBar" style="width: 0%;"></div>
+      </div>
+      <div class="pipeline-progress-meta">
+        <span id="pipelineStatusText">Fetching data...</span>
+        <span id="pipelinePercentText">0%</span>
+      </div>
+
+      <div class="pipeline-steps" id="pipelineSteps">
+        <div class="p-step" id="pstep-1">
+          <div class="p-step-icon">1</div>
+          <div class="p-step-info">
+            <div class="p-step-label">Resolve Coordinates & Geodetic Datum</div>
+            <div class="p-step-desc" id="pstep-desc-1">Awaiting coordinates...</div>
+          </div>
+          <div class="p-step-status" id="pstep-stat-1">Pending</div>
+        </div>
+
+        <div class="p-step" id="pstep-2">
+          <div class="p-step-icon">2</div>
+          <div class="p-step-info">
+            <div class="p-step-label">Delineate Catchment Basin & Topography</div>
+            <div class="p-step-desc" id="pstep-desc-2">Calculating watershed area...</div>
+          </div>
+          <div class="p-step-status" id="pstep-stat-2">Pending</div>
+        </div>
+
+        <div class="p-step" id="pstep-3">
+          <div class="p-step-icon">3</div>
+          <div class="p-step-info">
+            <div class="p-step-label">Query Google Earth Engine (ECMWF & CHIRPS)</div>
+            <div class="p-step-desc" id="pstep-desc-3">Extracting multi-band precipitation...</div>
+          </div>
+          <div class="p-step-status" id="pstep-stat-3">Pending</div>
+        </div>
+
+        <div class="p-step" id="pstep-4">
+          <div class="p-step-icon">4</div>
+          <div class="p-step-info">
+            <div class="p-step-label">Calibrate Hydrologic Model & Provision Date Mode</div>
+            <div class="p-step-desc" id="pstep-desc-4">Finalizing 426-day daily time-series...</div>
+          </div>
+          <div class="p-step-status" id="pstep-stat-4">Pending</div>
+        </div>
+      </div>
     </div>
   </div>
 

@@ -7,73 +7,70 @@ let viewer = null;
 let currentDamEntity = null;
 let villageEntityMap = new Map();
 
-export const CAMERA_VIEWS = {
-  // Primary user POVs
-  GATE_FLOW_POV: {
-    destination: Cesium.Cartesian3.fromDegrees(70.4860, 22.7142, 280),
-    orientation: {
-      heading: Cesium.Math.toRadians(325),
-      pitch: Cesium.Math.toRadians(-22),
-      roll: 0
-    }
-  },
-  DISTRICT_POV: {
-    destination: Cesium.Cartesian3.fromDegrees(70.4620, 22.7320, 1900),
-    orientation: {
-      heading: Cesium.Math.toRadians(315),
-      pitch: Cesium.Math.toRadians(-30),
-      roll: 0
-    }
-  },
-  CATCHMENT_POV: {
-    destination: Cesium.Cartesian3.fromDegrees(70.6500, 22.5500, 65000), // High altitude to see the entire 1700km2
-    orientation: {
-      heading: Cesium.Math.toRadians(0),
-      pitch: Cesium.Math.toRadians(-85), // Looking almost straight down
-      roll: 0
-    }
-  },
-  EAGLE_EYE_VILLAGES: {
-    destination: Cesium.Cartesian3.fromDegrees(70.4450, 22.7550, 9800),
-    orientation: {
-      heading: Cesium.Math.toRadians(0),
-      pitch: Cesium.Math.toRadians(-89.5),
-      roll: 0
-    }
-  },
-  // Additional standard camera views
-  DAM_CLOSE: {
-    destination: Cesium.Cartesian3.fromDegrees(70.4846, 22.7155, 600),
-    orientation: {
-      heading: Cesium.Math.toRadians(25),
-      pitch: Cesium.Math.toRadians(-20),
-      roll: 0
-    }
-  },
-  UPSTREAM_RESERVOIR: {
-    destination: Cesium.Cartesian3.fromDegrees(70.5200, 22.6800, 14000),
-    orientation: {
-      heading: Cesium.Math.toRadians(190),
-      pitch: Cesium.Math.toRadians(-45),
-      roll: 0
-    }
-  },
-  DOWNSTREAM_VALLEY: {
-    destination: Cesium.Cartesian3.fromDegrees(70.4400, 22.7500, 8500),
-    orientation: {
-      heading: Cesium.Math.toRadians(140),
-      pitch: Cesium.Math.toRadians(-38),
-      roll: 0
-    }
-  },
-  OVERVIEW: {
-    destination: Cesium.Cartesian3.fromDegrees(70.4846, 22.7155, 48000),
-    orientation: {
-      heading: Cesium.Math.toRadians(0),
-      pitch: Cesium.Math.toRadians(-65),
-      roll: 0
-    }
+let activeDam = null;
+
+export function setActiveDam(dam) {
+  activeDam = dam;
+}
+
+export function getCameraViewForDam(presetName, dam = activeDam) {
+  const lon = dam?.coordinates?.longitude ?? 70.4846;
+  const lat = dam?.coordinates?.latitude ?? 22.7155;
+  const baseH = dam?.coordinates?.height ?? 500;
+
+  switch (presetName) {
+    case 'GATE_FLOW_POV':
+      return {
+        destination: Cesium.Cartesian3.fromDegrees(lon + 0.0014, lat - 0.0013, Math.max(250, baseH * 0.6)),
+        orientation: { heading: Cesium.Math.toRadians(325), pitch: Cesium.Math.toRadians(-22), roll: 0 }
+      };
+    case 'DISTRICT_POV':
+      return {
+        destination: Cesium.Cartesian3.fromDegrees(lon - 0.0226, lat + 0.0165, Math.max(1400, baseH * 2.5)),
+        orientation: { heading: Cesium.Math.toRadians(315), pitch: Cesium.Math.toRadians(-30), roll: 0 }
+      };
+    case 'CATCHMENT_POV':
+      return {
+        destination: Cesium.Cartesian3.fromDegrees(lon + 0.05, lat - 0.06, 62000),
+        orientation: { heading: Cesium.Math.toRadians(0), pitch: Cesium.Math.toRadians(-85), roll: 0 }
+      };
+    case 'EAGLE_EYE_VILLAGES':
+      return {
+        destination: Cesium.Cartesian3.fromDegrees(lon - 0.038, lat + 0.038, 9800),
+        orientation: { heading: Cesium.Math.toRadians(0), pitch: Cesium.Math.toRadians(-89.5), roll: 0 }
+      };
+    case 'UPSTREAM_RESERVOIR':
+      return {
+        destination: Cesium.Cartesian3.fromDegrees(lon + 0.035, lat - 0.035, 14000),
+        orientation: { heading: Cesium.Math.toRadians(190), pitch: Cesium.Math.toRadians(-45), roll: 0 }
+      };
+    case 'DOWNSTREAM_VALLEY':
+      return {
+        destination: Cesium.Cartesian3.fromDegrees(lon - 0.042, lat + 0.035, 8500),
+        orientation: { heading: Cesium.Math.toRadians(140), pitch: Cesium.Math.toRadians(-38), roll: 0 }
+      };
+    case 'OVERVIEW':
+      return {
+        destination: Cesium.Cartesian3.fromDegrees(lon, lat, 48000),
+        orientation: { heading: Cesium.Math.toRadians(0), pitch: Cesium.Math.toRadians(-65), roll: 0 }
+      };
+    case 'DAM_CLOSE':
+    default:
+      return {
+        destination: Cesium.Cartesian3.fromDegrees(lon, lat, Math.max(600, baseH)),
+        orientation: { heading: Cesium.Math.toRadians(25), pitch: Cesium.Math.toRadians(-20), roll: 0 }
+      };
   }
+}
+
+export const CAMERA_VIEWS = {
+  GATE_FLOW_POV: null,
+  DISTRICT_POV: null,
+  CATCHMENT_POV: null,
+  EAGLE_EYE_VILLAGES: null,
+  UPSTREAM_RESERVOIR: null,
+  DOWNSTREAM_VALLEY: null,
+  OVERVIEW: null
 };
 
 export async function initCesiumScene(containerId = 'cesiumContainer') {
@@ -161,9 +158,8 @@ export async function initCesiumScene(containerId = 'cesiumContainer') {
     viewer.scene.globe.enableLighting = true;
     viewer.scene.globe.depthTestAgainstTerrain = true;
 
-    // Start with global view of India
+    window.viewer = viewer;
     flyToGlobalView(0);
-
     return viewer;
   } catch (err) {
     console.error("Fatal error creating Cesium viewer:", err);
@@ -177,6 +173,17 @@ export function getViewer() {
 
 export function flyToGlobalView(duration = 2.5) {
   if (!viewer) return;
+  if (duration <= 0) {
+    viewer.camera.setView({
+      destination: Cesium.Cartesian3.fromDegrees(78.9629, 22.5937, 5200000),
+      orientation: {
+        heading: Cesium.Math.toRadians(0),
+        pitch: Cesium.Math.toRadians(-85),
+        roll: 0
+      }
+    });
+    return;
+  }
   viewer.camera.flyTo({
     destination: Cesium.Cartesian3.fromDegrees(78.9629, 22.5937, 5200000),
     orientation: {
@@ -189,16 +196,49 @@ export function flyToGlobalView(duration = 2.5) {
 }
 
 /**
- * One continuous cinematic flight through the storm layer to Aji 4 Dam.
- * The longer duration gives the cloud veil and fog time to build naturally,
- * without the pauses caused by chaining several independent camera flights.
+ * Continuous cinematic flight from space / high altitude through the storm & cloud layer to the dam.
+ * 8.5 seconds duration allows entering through the clouds at ~32 km.
  */
-export function flyToDamCloseUp(onComplete, onCloudEntry) {
+export function flyToDamCloseUp(damOrOnComplete, onCompleteOrCloudEntry, onCloudEntry) {
   if (!viewer) return;
 
-  const durationSeconds = 9;
+  let dam = activeDam;
+  let onComplete = null;
+  let onCloud = null;
+
+  if (typeof damOrOnComplete === 'function') {
+    onComplete = damOrOnComplete;
+    onCloud = onCompleteOrCloudEntry;
+    if (onCloudEntry && onCloudEntry.coordinates) {
+      dam = onCloudEntry;
+      activeDam = dam;
+    }
+  } else if (damOrOnComplete && damOrOnComplete.coordinates) {
+    dam = damOrOnComplete;
+    activeDam = dam;
+    onComplete = onCompleteOrCloudEntry;
+    onCloud = onCloudEntry;
+  }
+
+  // Ensure flight begins high in space / global view if camera is close to ground
+  const currentAlt = viewer.camera.positionCartographic?.height || 0;
+  if (currentAlt < 200000) {
+    viewer.camera.setView({
+      destination: Cesium.Cartesian3.fromDegrees(78.9629, 22.5937, 5200000),
+      orientation: {
+        heading: Cesium.Math.toRadians(0),
+        pitch: Cesium.Math.toRadians(-85),
+        roll: 0
+      }
+    });
+  }
+
+  const targetView = getCameraViewForDam('DAM_CLOSE', dam);
+  const durationSeconds = 8.5;
+
   viewer.camera.flyTo({
-    ...CAMERA_VIEWS.DAM_CLOSE,
+    destination: targetView.destination,
+    orientation: targetView.orientation,
     duration: durationSeconds,
     easingFunction: Cesium.EasingFunction.SINE_IN_OUT,
     complete: () => {
@@ -206,15 +246,20 @@ export function flyToDamCloseUp(onComplete, onCloudEntry) {
     },
   });
 
-  // The latter half of this slow descent is inside the cloud band.
-  window.setTimeout(() => onCloudEntry?.(), durationSeconds * 1000 * 0.68);
+  // At ~68% into the flight (below ~32 km altitude), camera enters the cloud band
+  window.setTimeout(() => onCloud?.(), durationSeconds * 1000 * 0.68);
 }
 
-export function setCameraPreset(presetName) {
-  if (!viewer || !CAMERA_VIEWS[presetName]) return;
+export function setCameraPreset(presetName, dam = activeDam) {
+  if (!viewer) return;
+  const targetView = getCameraViewForDam(presetName, dam);
+  if (!targetView) return;
+
   viewer.camera.flyTo({
-    ...CAMERA_VIEWS[presetName],
-    duration: 2.0
+    destination: targetView.destination,
+    orientation: targetView.orientation,
+    duration: 2.0,
+    easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT
   });
 }
 
@@ -227,10 +272,17 @@ export function setupVillageMarkers(villages) {
   villageEntityMap.forEach(e => viewer.entities.remove(e));
   villageEntityMap.clear();
 
+  const baseLon = activeDam?.coordinates?.longitude || 70.4846;
+  const baseLat = activeDam?.coordinates?.latitude || 22.7155;
+  const baseHeight = activeDam?.coordinates?.height ? Math.max(150, activeDam.coordinates.height * 0.5) : 350;
+
   villages.forEach(v => {
+    const vLon = v.coordinates?.longitude ?? (baseLon + (v.offsetLon || 0));
+    const vLat = v.coordinates?.latitude ?? (baseLat + (v.offsetLat || 0));
+
     const entity = viewer.entities.add({
       name: v.name,
-      position: Cesium.Cartesian3.fromDegrees(v.coordinates.longitude, v.coordinates.latitude, 400),
+      position: Cesium.Cartesian3.fromDegrees(vLon, vLat, baseHeight),
       point: {
         pixelSize: 10,
         color: Cesium.Color.fromCssColorString('#10b981'),

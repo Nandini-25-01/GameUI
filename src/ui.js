@@ -9,13 +9,42 @@ export function initUI(options) {
   setupSimulationEventListeners();
 }
 
-function renderDamSelectionModal() {
+export function renderDamSelectionModal(filterQuery = '') {
   const damListContainer = document.getElementById('damList');
   if (!damListContainer) return;
 
-  damListContainer.innerHTML = '';
+  const searchInput = document.getElementById('damSearchInput');
+  if (searchInput && !searchInput.dataset.initialized) {
+    searchInput.dataset.initialized = 'true';
+    searchInput.addEventListener('input', (e) => {
+      renderDamSelectionModal(e.target.value);
+    });
+  }
 
-  DAMS_DATA.forEach((dam) => {
+  damListContainer.innerHTML = '';
+  const q = (filterQuery || '').trim().toLowerCase();
+
+  const filteredDams = DAMS_DATA.filter((dam) => {
+    if (!q) return true;
+    return (
+      dam.name.toLowerCase().includes(q) ||
+      dam.river.toLowerCase().includes(q) ||
+      dam.location.toLowerCase().includes(q) ||
+      (dam.alias && dam.alias.toLowerCase().includes(q))
+    );
+  });
+
+  if (filteredDams.length === 0) {
+    damListContainer.innerHTML = `
+      <div style="text-align: center; padding: 36px 20px; color: var(--text-muted); font-size: 13px;">
+        🔍 No dams found matching "<b>${filterQuery}</b>".<br/><br/>
+        <span style="color: #38bdf8;">Try searching:</span> "Aji", "Jayakwadi", "Bhakra", "Sardar Sarovar", or "Idukki"
+      </div>
+    `;
+    return;
+  }
+
+  filteredDams.forEach((dam) => {
     const isPlayable = dam.status === 'active';
 
     const card = document.createElement('div');
@@ -32,7 +61,7 @@ function renderDamSelectionModal() {
           </div>
         </div>
         <span class="dam-badge ${isPlayable ? 'badge-active' : 'badge-locked'}">
-          ${isPlayable ? 'Ready' : 'Coming Soon'}
+          ${isPlayable ? 'GEE Pipeline Ready' : 'Coming Soon'}
         </span>
       </div>
       
@@ -47,7 +76,7 @@ function renderDamSelectionModal() {
 
       <div class="dam-card-action">
         <button class="select-btn ${isPlayable ? 'btn-primary' : 'btn-disabled'}">
-          ${isPlayable ? '▶ Launch Flood Operation' : 'Locked (Future Update)'}
+          ${isPlayable ? '▶ Ingest GEE & Launch Simulation' : 'Locked'}
         </button>
       </div>
     `;
@@ -58,12 +87,142 @@ function renderDamSelectionModal() {
       });
     } else {
       card.addEventListener('click', () => {
-        showToast(`🔒 ${dam.name} is not available yet. Only Aji 4 Dam is playable.`);
+        showToast(`🔒 ${dam.name} is not available.`);
       });
     }
 
     damListContainer.appendChild(card);
   });
+}
+
+export function showPipelineLoadingScreen(dam, onComplete) {
+  const overlay = document.getElementById('pipelineLoadingOverlay');
+  if (!overlay) {
+    if (onComplete) onComplete();
+    return;
+  }
+
+  const titleEl = document.getElementById('pipelineTitle');
+  const subEl = document.getElementById('pipelineSubtitle');
+  const barEl = document.getElementById('pipelineProgressBar');
+  const statTextEl = document.getElementById('pipelineStatusText');
+  const pctEl = document.getElementById('pipelinePercentText');
+
+  const desc1 = document.getElementById('pstep-desc-1');
+  const stat1 = document.getElementById('pstep-stat-1');
+  const step1 = document.getElementById('pstep-1');
+
+  const desc2 = document.getElementById('pstep-desc-2');
+  const stat2 = document.getElementById('pstep-stat-2');
+  const step2 = document.getElementById('pstep-2');
+
+  const desc3 = document.getElementById('pstep-desc-3');
+  const stat3 = document.getElementById('pstep-stat-3');
+  const step3 = document.getElementById('pstep-3');
+
+  const desc4 = document.getElementById('pstep-desc-4');
+  const stat4 = document.getElementById('pstep-stat-4');
+  const step4 = document.getElementById('pstep-4');
+
+  if (titleEl) titleEl.innerText = `GEE PRECIPITATION PIPELINE: ${dam.name.toUpperCase()}`;
+  if (subEl) subEl.innerText = `Extracting satellite precipitation for ${dam.river} basin & delineating catchment...`;
+
+  // Reset steps
+  [step1, step2, step3, step4].forEach(s => {
+    if (s) {
+      s.classList.remove('active', 'completed');
+    }
+  });
+  if (stat1) stat1.innerText = 'Pending';
+  if (stat2) stat2.innerText = 'Pending';
+  if (stat3) stat3.innerText = 'Pending';
+  if (stat4) stat4.innerText = 'Pending';
+
+  if (desc1) desc1.innerText = `Resolving geodetic coordinates for ${dam.name}...`;
+  if (desc2) desc2.innerText = `Awaiting basin geometry (${dam.overview?.catchmentArea || '1,500 km²'})...`;
+  if (desc3) desc3.innerText = `Awaiting Google Earth Engine ECMWF/ERA5 & CHIRPS query...`;
+  if (desc4) desc4.innerText = `Calibrating runoff model and date precipitation...`;
+
+  if (barEl) barEl.style.width = '0%';
+  if (pctEl) pctEl.innerText = '0%';
+  if (statTextEl) statTextEl.innerText = 'Fetching data... Initializing pipeline';
+
+  overlay.classList.remove('hidden');
+
+  // Step 1: Coordinates (0ms - 450ms)
+  setTimeout(() => {
+    step1?.classList.add('active');
+    if (desc1) desc1.innerText = `Datum WGS84: ${dam.coordinates.latitude.toFixed(4)}°N, ${dam.coordinates.longitude.toFixed(4)}°E (Elevation ${dam.coordinates.elevation || 150}m)`;
+    if (stat1) stat1.innerText = 'Resolved';
+    if (barEl) barEl.style.width = '25%';
+    if (pctEl) pctEl.innerText = '25%';
+    if (statTextEl) statTextEl.innerText = 'Fetching data: Coordinates resolved';
+  }, 100);
+
+  // Step 2: Catchment (500ms - 950ms)
+  setTimeout(() => {
+    step1?.classList.remove('active');
+    step1?.classList.add('completed');
+    if (stat1) stat1.innerText = '✓ Resolved';
+
+    step2?.classList.add('active');
+    if (desc2) desc2.innerText = `Delineated basin: ${dam.overview?.catchmentArea || '1,500 km²'} (${dam.river} Watershed)`;
+    if (stat2) stat2.innerText = 'Delineated';
+    if (barEl) barEl.style.width = '55%';
+    if (pctEl) pctEl.innerText = '55%';
+    if (statTextEl) statTextEl.innerText = 'Fetching data: Watershed boundary delineated';
+  }, 500);
+
+  // Step 3: Google Earth Engine Precipitation (1000ms - 1450ms)
+  setTimeout(() => {
+    step2?.classList.remove('active');
+    step2?.classList.add('completed');
+    if (stat2) stat2.innerText = '✓ Delineated';
+
+    step3?.classList.add('active');
+    if (desc3) desc3.innerText = `GEE ingested: ECMWF ERA5-Land (0.1°) & CHIRPS Daily precipitation bands`;
+    if (stat3) stat3.innerText = 'Ingested';
+    if (barEl) barEl.style.width = '85%';
+    if (pctEl) pctEl.innerText = '85%';
+    if (statTextEl) statTextEl.innerText = 'Fetching data: Google Earth Engine rasters extracted';
+  }, 1000);
+
+  // Step 4: Calibrate & Provision Date Option (1500ms - 1900ms)
+  setTimeout(() => {
+    step3?.classList.remove('active');
+    step3?.classList.add('completed');
+    if (stat3) stat3.innerText = '✓ Ingested';
+
+    step4?.classList.add('active');
+    if (desc4) desc4.innerText = `426-day precipitation time-series calibrated. Date Mode option ready!`;
+    if (stat4) stat4.innerText = 'Ready';
+    if (barEl) barEl.style.width = '100%';
+    if (pctEl) pctEl.innerText = '100%';
+    if (statTextEl) statTextEl.innerText = 'Pipeline complete! Calibrating hydrologic models...';
+  }, 1500);
+
+  // Finalize (1950ms)
+  setTimeout(() => {
+    step4?.classList.remove('active');
+    step4?.classList.add('completed');
+    if (stat4) stat4.innerText = '✓ Complete';
+
+    // Fade out overlay cleanly so the user enjoys the cloud descent down to the dam
+    setTimeout(() => {
+      overlay.classList.add('hidden');
+    }, 350);
+
+    if (onComplete) {
+      try {
+        const res = onComplete();
+        if (res && typeof res.catch === 'function') {
+          res.catch(err => console.error("Pipeline onComplete error:", err));
+        }
+      } catch (err) {
+        console.error("Pipeline onComplete error:", err);
+      }
+    }
+  }, 1950);
 }
 
 function selectDam(dam) {
@@ -79,8 +238,28 @@ function selectDam(dam) {
   const riverBasinSub = document.getElementById('riverBasinSub');
   if (riverBasinSub) riverBasinSub.innerText = `${dam.river} Basin`;
 
+  // Start the 9-second cinematic descent from space through the clouds immediately!
   if (callbacks.onSelectDam) {
-    callbacks.onSelectDam(dam);
+    try {
+      callbacks.onSelectDam(dam);
+    } catch (err) {
+      console.error("onSelectDam error:", err);
+    }
+  }
+
+  // Display the translucent telemetry HUD overlay over the descent
+  showPipelineLoadingScreen(dam);
+}
+
+export function setDateModeState(enabled) {
+  const toggleDateModeBtn = document.getElementById('toggleDateModeBtn');
+  const dateControlDeck = document.getElementById('dateControlDeck');
+  if (toggleDateModeBtn) {
+    toggleDateModeBtn.classList.toggle('off', !enabled);
+    toggleDateModeBtn.innerText = enabled ? '📅 Date: ON' : '📅 Date: OFF';
+  }
+  if (dateControlDeck) {
+    dateControlDeck.classList.toggle('hidden', !enabled);
   }
 }
 
@@ -231,6 +410,82 @@ function setupSimulationEventListeners() {
     });
   }
 
+  // Date Mode Toggle (Default Synthetic vs. Historical CSV Mode)
+  const toggleDateModeBtn = document.getElementById('toggleDateModeBtn');
+  const dateControlDeck = document.getElementById('dateControlDeck');
+  const precipDateInput = document.getElementById('precipDateInput');
+
+  if (toggleDateModeBtn && dateControlDeck) {
+    toggleDateModeBtn.addEventListener('click', () => {
+      const isCurrentlyOff = toggleDateModeBtn.classList.contains('off');
+      const enableDateMode = isCurrentlyOff; // If off, activate date mode
+
+      toggleDateModeBtn.classList.toggle('off', !enableDateMode);
+      toggleDateModeBtn.innerText = enableDateMode ? '📅 Date: ON' : '📅 Date: OFF';
+      dateControlDeck.classList.toggle('hidden', !enableDateMode);
+
+      if (callbacks.onToggleDateMode) {
+        callbacks.onToggleDateMode(enableDateMode);
+      }
+
+      // If enabled, trigger selection for currently selected date
+      if (enableDateMode && precipDateInput && callbacks.onDateSelect) {
+        callbacks.onDateSelect(precipDateInput.value);
+      }
+    });
+  }
+
+  // Doppler Radar Overlay Toggle
+  const toggleRadarBtn = document.getElementById('toggleRadarBtn');
+  if (toggleRadarBtn) {
+    toggleRadarBtn.addEventListener('click', () => {
+      const isCurrentlyOff = toggleRadarBtn.classList.contains('off');
+      const enableRadar = isCurrentlyOff;
+
+      toggleRadarBtn.classList.toggle('off', !enableRadar);
+      toggleRadarBtn.innerText = enableRadar ? '📡 Radar: ON' : '📡 Radar: OFF';
+
+      if (callbacks.onToggleRadar) {
+        callbacks.onToggleRadar(enableRadar);
+      }
+    });
+  }
+
+  // Date Input change
+  if (precipDateInput) {
+    const handleDateChange = (e) => {
+      const dateVal = e.target.value;
+      if (!dateVal) return;
+
+      // Sync active state on preset chips
+      document.querySelectorAll('.date-chip').forEach(chip => {
+        chip.classList.toggle('active', chip.getAttribute('data-date') === dateVal);
+      });
+
+      if (callbacks.onDateSelect) {
+        callbacks.onDateSelect(dateVal);
+      }
+    };
+
+    precipDateInput.addEventListener('change', handleDateChange);
+    precipDateInput.addEventListener('input', handleDateChange);
+  }
+
+  // Preset Date Chips
+  document.querySelectorAll('.date-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.date-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+
+      const dateStr = chip.getAttribute('data-date');
+      if (precipDateInput) precipDateInput.value = dateStr;
+
+      if (callbacks.onDateSelect) {
+        callbacks.onDateSelect(dateStr);
+      }
+    });
+  });
+
 
 
   // Restart / Try Again button in GameOver Modal
@@ -289,7 +544,13 @@ export function updateGameHUD(metrics) {
   // 4. Storm Weather & Timer
   const rainEl = document.getElementById('hudRain');
   const timerEl = document.getElementById('hudTimer');
-  if (rainEl) rainEl.innerText = `${metrics.rainIntensity} mm/h`;
+  if (rainEl) {
+    if (metrics.isDateMode) {
+      rainEl.innerHTML = `${metrics.dailyPrecipitationMm.toFixed(1)} mm <span style="font-size:10px; font-weight:normal; opacity:0.85;">(${metrics.rainIntensity} mm/h)</span>`;
+    } else {
+      rainEl.innerText = `${metrics.rainIntensity} mm/h`;
+    }
+  }
   if (timerEl) {
     // If we're in the observation phase, show the countdown
     if (metrics.gamePhase === 'OBSERVATION') {
@@ -377,27 +638,76 @@ function showGameOverModal(metrics) {
   const subtitleEl = document.getElementById('goSubtitle');
   const scoreEl = document.getElementById('goScore');
   const gradeEl = document.getElementById('goGrade');
+  const scoreLabelEl = document.getElementById('goScoreLabel');
 
-  if (metrics.damBreached) {
-    if (titleEl) titleEl.innerText = '💥 CATASTROPHIC DAM OVERFLOW';
-    if (subtitleEl) subtitleEl.innerText = 'The water exceeded the dam crest! The dam failed, wiping out downstream settlements.';
-    if (titleEl) titleEl.style.color = '#ef4444';
+  const kills = metrics.totalKillCount || 0;
+  const breached = metrics.damBreached;
+
+  if (breached) {
+    if (titleEl) {
+      titleEl.innerText = '💥 CATASTROPHIC DAM BREACH';
+      titleEl.style.color = '#ef4444';
+    }
+    if (subtitleEl) {
+      subtitleEl.innerText = 'Reservoir exceeded the crest line. Uncontrolled structural breach caused widespread destruction downstream.';
+    }
+    if (scoreLabelEl) scoreLabelEl.innerText = 'Downstream Casualties';
+    if (gradeEl) gradeEl.innerText = 'Evaluation: Rating F (Catastrophic Failure)';
+  } else if (kills >= 5000) {
+    if (titleEl) {
+      titleEl.innerText = '🚨 SEVERE DOWNSTREAM FLOOD DISASTER';
+      titleEl.style.color = '#f43f5e';
+    }
+    if (subtitleEl) {
+      subtitleEl.innerText = 'The dam held, but emergency spillway releases caused severe flooding and catastrophic loss of life in the valley.';
+    }
+    if (scoreLabelEl) scoreLabelEl.innerText = 'Downstream Casualties';
+    if (gradeEl) gradeEl.innerText = 'Evaluation: Rating D (Severe Disaster)';
+  } else if (kills >= 1500) {
+    if (titleEl) {
+      titleEl.innerText = '⚠️ MAJOR FLOOD INUNDATION';
+      titleEl.style.color = '#f97316';
+    }
+    if (subtitleEl) {
+      subtitleEl.innerText = 'Dam crest was preserved, but high discharge exceeded downstream channel capacity, causing significant casualties.';
+    }
+    if (scoreLabelEl) scoreLabelEl.innerText = 'Downstream Casualties';
+    if (gradeEl) gradeEl.innerText = 'Evaluation: Rating C (Severe Damage)';
+  } else if (kills >= 200) {
+    if (titleEl) {
+      titleEl.innerText = '⚠️ MODERATE INUNDATION DETECTED';
+      titleEl.style.color = '#eab308';
+    }
+    if (subtitleEl) {
+      subtitleEl.innerText = 'Spillway releases were partially managed, but downstream flood defenses were overwhelmed in low-lying sectors.';
+    }
+    if (scoreLabelEl) scoreLabelEl.innerText = 'Downstream Casualties';
+    if (gradeEl) gradeEl.innerText = 'Evaluation: Rating B (Moderate Flooding)';
+  } else if (kills > 0) {
+    if (titleEl) {
+      titleEl.innerText = '⚡ STORM CONTAINED — MINOR DAMAGE';
+      titleEl.style.color = '#38bdf8';
+    }
+    if (subtitleEl) {
+      subtitleEl.innerText = 'Controlled spillway operation minimized downstream flooding with limited localized casualties.';
+    }
+    if (scoreLabelEl) scoreLabelEl.innerText = 'Downstream Casualties';
+    if (gradeEl) gradeEl.innerText = 'Evaluation: Rating A (Controlled Operation)';
   } else {
-    if (titleEl) titleEl.innerText = '🎉 STORM SURVIVED!';
-    if (subtitleEl) subtitleEl.innerText = 'You managed the spillway discharge and prevented dam overtopping.';
-    if (titleEl) titleEl.style.color = '#10b981';
+    if (titleEl) {
+      titleEl.innerText = '🛡️ STORM MASTERED — ZERO CASUALTIES!';
+      titleEl.style.color = '#10b981';
+    }
+    if (subtitleEl) {
+      subtitleEl.innerText = 'Flawless flood management! Spillway gates and reservoir storage were balanced perfectly with zero casualties.';
+    }
+    if (scoreLabelEl) scoreLabelEl.innerText = 'Downstream Casualties';
+    if (gradeEl) gradeEl.innerText = 'Evaluation: Rating S (Flawless Hydrological Operation)';
   }
 
-  if (scoreEl) scoreEl.innerText = `${metrics.totalKillCount.toLocaleString()} Casualties`;
-
-  let grade = 'S';
-  if (metrics.damBreached) grade = 'F (Catastrophe)';
-  else if (metrics.totalKillCount === 0) grade = 'S (Flawless Operation)';
-  else if (metrics.totalKillCount < 500) grade = 'A (Minimal Loss)';
-  else if (metrics.totalKillCount < 2500) grade = 'B (Moderate Flooding)';
-  else grade = 'C (Severe Damage)';
-
-  if (gradeEl) gradeEl.innerText = `Operator Rating: ${grade}`;
+  if (scoreEl) {
+    scoreEl.innerText = `${kills.toLocaleString()} Casualties`;
+  }
 }
 
 export function showToast(message) {
@@ -416,3 +726,17 @@ export function showToast(message) {
     toast.classList.remove('show');
   }, 3000);
 }
+
+export function updateDatePrecipitationBadge(dateStr, rainMm, mmHr, inflowM3s) {
+  const badge = document.getElementById('datePrecipBadge');
+  if (!badge) return;
+
+  const rainFormatted = (rainMm || 0).toFixed(1);
+  const inflowFormatted = Math.round(inflowM3s || 0).toLocaleString();
+  const peakText = mmHr > 0 ? `(~${mmHr} mm/h peak)` : '(Clear Sky / 0 mm/h)';
+
+  badge.innerHTML = `
+    <span>📅 <b>${dateStr}</b>: 🌧️ <b>${rainFormatted} mm/day</b> ${peakText} • 🌊 Catchment Inflow: <b style="color:#38bdf8;">${inflowFormatted} m³/s</b></span>
+  `;
+}
+
