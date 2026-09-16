@@ -1,18 +1,86 @@
 import * as Cesium from 'cesium';
 
+class CatchmentEmitter {
+  constructor(viewer, catchmentGeometry, anchorLocation, initialModelMatrix) {
+    this.viewer = viewer;
+    this.catchmentGeometry = catchmentGeometry;
+    this.anchor = anchorLocation;
+    this.visiblePoints = [];
+    this.stormCenters = [];
+    this.inverseModelMatrix = new Cesium.Matrix4();
+    if (initialModelMatrix) {
+      Cesium.Matrix4.inverse(initialModelMatrix, this.inverseModelMatrix);
+    }
+    this.initStormCells();
+  }
+
+  initStormCells() {
+    if (!this.catchmentGeometry || !this.catchmentGeometry.validSpawnPoints || this.catchmentGeometry.validSpawnPoints.length === 0) return;
+    
+    // Pick 2-3 random points inside the catchment to act as localized "Storm Centers"
+    const numCells = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < numCells; i++) {
+       const pt = this.catchmentGeometry.validSpawnPoints[Math.floor(Math.random() * this.catchmentGeometry.validSpawnPoints.length)];
+       this.stormCenters.push(pt);
+    }
+    
+    // Only allow rain to spawn within ~10km (0.008 squared degrees) of these specific storm cells
+    this.visiblePoints = this.catchmentGeometry.validSpawnPoints.filter(p => {
+       for (const center of this.stormCenters) {
+          const dLon = p.longitude - center.longitude;
+          const dLat = p.latitude - center.latitude;
+          if ((dLon * dLon + dLat * dLat) < 0.008) return true;
+       }
+       return false;
+    });
+  }
+  
+  updateAnchor(anchorLocation, modelMatrix) {
+    this.anchor = anchorLocation;
+    Cesium.Matrix4.inverse(modelMatrix, this.inverseModelMatrix);
+  }
+  
+  emit(particle, dt) {
+    if (!this.visiblePoints || this.visiblePoints.length === 0) {
+      particle.position = Cesium.Cartesian3.clone(Cesium.Cartesian3.ZERO);
+      particle.velocity = Cesium.Cartesian3.clone(Cesium.Cartesian3.ZERO);
+      particle.life = 0.0;
+      return;
+    }
+    
+    // Pick random valid point
+    const pt = this.visiblePoints[Math.floor(Math.random() * this.visiblePoints.length)];
+    
+    // Convert to absolute Cartesian3 (random height 400 - 850m above MSL)
+    const height = 400.0 + Math.random() * 450.0;
+    const absPos = Cesium.Cartesian3.fromDegrees(pt.longitude, pt.latitude, height);
+    
+    // Convert to local ENU (relative to particle system modelMatrix)
+    Cesium.Matrix4.multiplyByPoint(this.inverseModelMatrix, absPos, particle.position);
+    
+    // Initial velocity
+    particle.velocity = new Cesium.Cartesian3(
+      (Math.random() - 0.5) * 2.0,
+      (Math.random() - 0.5) * 2.0,
+      -10.0 - Math.random() * 15.0
+    );
+  }
+}
+
 /**
  * Volumetric 3D Rainfall Particle System in CesiumJS (Cesium.ParticleSystem)
  * Creates a volumetric envelope of 3D raindrops falling through world space
  * around the camera and dam without any polylines or 2D screen geometry.
  */
 export class VolumetricRainSystem {
-  constructor(viewer, anchorLocation) {
+  constructor(viewer, anchorLocation, catchmentGeometry = null) {
     this.viewer = viewer;
     this.anchor = anchorLocation || {
-      longitude: 75.7295,
-      latitude: 32.4432,
-      elevation: 550.0
+      longitude: 70.4846,
+      latitude: 22.7155,
+      elevation: 200.0
     };
+    this.catchmentGeometry = catchmentGeometry;
 
     this.particleSystem = null;
     this.rainDropTexture = this.generateDropletTexture();
@@ -68,6 +136,13 @@ export class VolumetricRainSystem {
     const originCartesian = Cesium.Cartesian3.fromDegrees(longitude, latitude, elevation + 200.0);
 
     const modelMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(originCartesian);
+    
+    // Use custom CatchmentEmitter if geometry is provided, otherwise fallback to BoxEmitter
+    if (this.catchmentGeometry) {
+      this.emitter = new CatchmentEmitter(this.viewer, this.catchmentGeometry, this.anchor, modelMatrix);
+    } else {
+      this.emitter = new Cesium.BoxEmitter(this.boxDimensions);
+    }
 
     const gravityScratch = new Cesium.Cartesian3();
     const updateParticle = (particle, dt) => {
@@ -91,7 +166,7 @@ export class VolumetricRainSystem {
         maximumSpeed: 35.0,
         imageSize: new Cesium.Cartesian2(6.0, 32.0),
         emissionRate: this.currentEmissionRate,
-        emitter: new Cesium.BoxEmitter(this.boxDimensions),
+        emitter: this.emitter,
         modelMatrix: modelMatrix,
         // Do not give the system a short lifetime: it is created before the
         // cinematic flight and must still be ready when the dam is reached.
@@ -110,10 +185,15 @@ export class VolumetricRainSystem {
   /**
    * Centers the volumetric rain volume dynamically around the active view/dam
    */
-  updateAnchor(longitude, latitude, elevation = 550.0) {
+  updateAnchor(longitude, latitude, elevation = 200.0) {
     if (!this.particleSystem) return;
     const originCartesian = Cesium.Cartesian3.fromDegrees(longitude, latitude, elevation + 200.0);
-    this.particleSystem.modelMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(originCartesian);
+    const modelMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(originCartesian);
+    this.particleSystem.modelMatrix = modelMatrix;
+    
+    if (this.emitter instanceof CatchmentEmitter) {
+      this.emitter.updateAnchor({longitude, latitude, elevation}, modelMatrix);
+    }
   }
 
   /**

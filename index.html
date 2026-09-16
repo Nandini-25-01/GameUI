@@ -977,18 +977,25 @@
         </div>
       </div>
 
-      <div class="deck-weather">
+      <div class="deck-weather" style="display: flex; gap: 15px; align-items: center;">
+        <div class="weather-stat">
+          <span>⏳ Observation Phase:</span> <b id="hudTimer">01:00</b>
+        </div>
         <div class="weather-stat">
           <span>🌧️ Precipitation:</span> <b id="hudRain">65 mm/h</b>
         </div>
-        <button class="radar-btn" id="toggleRadarBtn" title="Toggle Doppler Precipitation Radar Overlay">📡 Radar: ON</button>
+        <button class="radar-btn off" id="toggleCatchmentBtn" title="Toggle Catchment Boundary">🏞️ Catchment: OFF</button>
       </div>
 
-      <div class="deck-actions">
-        <button class="control-btn" id="pauseBtn">⏸ Pause</button>
-        <button class="control-btn speed-btn active" data-speed="1">1x</button>
-        <button class="control-btn speed-btn" data-speed="2">2x</button>
-        <button class="control-btn speed-btn" data-speed="5">5x</button>
+      <div class="deck-actions" style="display: flex; gap: 10px; align-items: center;">
+        <span style="color: white; font-size: 12px; font-weight: bold;">Simulate For:</span>
+        <select id="durationSelect" class="control-btn" style="background: #1f2937; color: white; padding: 4px 8px; border: 1px solid #374151; border-radius: 4px; cursor: pointer;">
+          <option value="4">4 Hours</option>
+          <option value="8">8 Hours</option>
+          <option value="12">12 Hours</option>
+          <option value="24">24 Hours</option>
+        </select>
+        <button class="control-btn" id="executeBtn" style="background-color: var(--primary); color: #000; font-weight: bold;">⚡ Execute Decision</button>
         <button class="control-btn" id="changeDamBtn">🔄 Change Dam</button>
       </div>
     </div>

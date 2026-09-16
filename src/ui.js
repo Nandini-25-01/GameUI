@@ -183,6 +183,16 @@ function setupSimulationEventListeners() {
       btn.classList.add('active');
       const view = btn.getAttribute('data-view');
       if (callbacks.onCameraChange) callbacks.onCameraChange(view);
+
+      // Auto-toggle Catchment boundary when selecting Catchment POV
+      const toggleCatchmentBtn = document.getElementById('toggleCatchmentBtn');
+      if (toggleCatchmentBtn) {
+        const isCatchmentView = (view === 'CATCHMENT_POV');
+        if (callbacks.onToggleCatchment) callbacks.onToggleCatchment(isCatchmentView);
+        toggleCatchmentBtn.innerText = isCatchmentView ? '🏞️ Catchment: ON' : '🏞️ Catchment: OFF';
+        toggleCatchmentBtn.classList.toggle('off', !isCatchmentView);
+        // We override the closure variable by relying on the button's class for its current state
+      }
     });
   });
 
@@ -194,38 +204,34 @@ function setupSimulationEventListeners() {
     });
   }
 
-  // Sim speed & Pause buttons
-  const pauseBtn = document.getElementById('pauseBtn');
-  if (pauseBtn) {
-    pauseBtn.addEventListener('click', () => {
-      if (callbacks.onTogglePause) {
-        const isPaused = callbacks.onTogglePause();
-        pauseBtn.innerText = isPaused ? '▶ Resume' : '⏸ Pause';
-        pauseBtn.classList.toggle('btn-warning', isPaused);
-      }
+  // Execute Decision Button
+  const executeBtn = document.getElementById('executeBtn');
+  if (executeBtn) {
+    executeBtn.addEventListener('click', () => {
+      const durationSelect = document.getElementById('durationSelect');
+      const hours = durationSelect ? parseFloat(durationSelect.value) : 4;
+      
+      if (callbacks.onExecute) callbacks.onExecute(hours);
+      
+      executeBtn.disabled = true;
+      executeBtn.innerText = '⚡ Executing...';
     });
   }
 
-  // Radar Overlay Toggle
-  const toggleRadarBtn = document.getElementById('toggleRadarBtn');
-  if (toggleRadarBtn) {
-    let radarOn = true;
-    toggleRadarBtn.addEventListener('click', () => {
-      radarOn = !radarOn;
-      if (callbacks.onToggleRadar) callbacks.onToggleRadar(radarOn);
-      toggleRadarBtn.innerText = radarOn ? '📡 Radar: ON' : '📡 Radar: OFF';
-      toggleRadarBtn.classList.toggle('off', !radarOn);
+  // Catchment Boundary Toggle
+  const toggleCatchmentBtn = document.getElementById('toggleCatchmentBtn');
+  if (toggleCatchmentBtn) {
+    toggleCatchmentBtn.addEventListener('click', () => {
+      const isCurrentlyOff = toggleCatchmentBtn.classList.contains('off');
+      const newState = isCurrentlyOff; // if off, turn on
+      
+      if (callbacks.onToggleCatchment) callbacks.onToggleCatchment(newState);
+      toggleCatchmentBtn.innerText = newState ? '🏞️ Catchment: ON' : '🏞️ Catchment: OFF';
+      toggleCatchmentBtn.classList.toggle('off', !newState);
     });
   }
 
-  document.querySelectorAll('.speed-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const speed = parseFloat(btn.getAttribute('data-speed'));
-      if (callbacks.onSpeedChange) callbacks.onSpeedChange(speed);
-    });
-  });
+
 
   // Restart / Try Again button in GameOver Modal
   const restartBtn = document.getElementById('restartBtn');
@@ -285,9 +291,15 @@ export function updateGameHUD(metrics) {
   const timerEl = document.getElementById('hudTimer');
   if (rainEl) rainEl.innerText = `${metrics.rainIntensity} mm/h`;
   if (timerEl) {
-    const mins = Math.floor(metrics.remainingSeconds / 60);
-    const secs = metrics.remainingSeconds % 60;
-    timerEl.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+    // If we're in the observation phase, show the countdown
+    if (metrics.gamePhase === 'OBSERVATION') {
+      const mins = Math.floor(metrics.remainingSeconds / 60);
+      const secs = metrics.remainingSeconds % 60;
+      timerEl.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+    } else {
+      // In resolution, show that we are fast forwarding
+      timerEl.innerText = 'FAST FORWARDING...';
+    }
   }
 
   // 5. Downstream Village Table & Evacuation Status

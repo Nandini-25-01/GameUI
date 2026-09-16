@@ -26,10 +26,10 @@ export const CAMERA_VIEWS = {
     }
   },
   CATCHMENT_POV: {
-    destination: Cesium.Cartesian3.fromDegrees(70.5380, 22.6720, 8500),
+    destination: Cesium.Cartesian3.fromDegrees(70.6500, 22.5500, 65000), // High altitude to see the entire 1700km2
     orientation: {
-      heading: Cesium.Math.toRadians(318),
-      pitch: Cesium.Math.toRadians(-36),
+      heading: Cesium.Math.toRadians(0),
+      pitch: Cesium.Math.toRadians(-85), // Looking almost straight down
       roll: 0
     }
   },

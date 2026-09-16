@@ -12,14 +12,14 @@ import { Dam3DStructure } from './gates.js';
 import { DamSimulation } from './simulation.js';
 import { VolumetricRainSystem } from './weather.js';
 import { loadReservoirLayer, removeReservoirLayer } from './reservoir.js';
-import { loadCatchmentLayer, removeCatchmentLayer } from './catchment.js';
+import { loadCatchmentLayer, removeCatchmentLayer, toggleCatchmentVisibility } from './catchment.js';
+import { loadCatchmentGeometry } from './catchmentGeometry.js';
 import { initUI, updateGameHUD, showToast } from './ui.js';
 import { stormState } from './stormState.js';
 import { LightningSystem } from './lightning.js';
 import { OpeningSequence } from './openingSequence.js';
 import { CloudSystem } from './cloudSystem.js';
 import { WaterFlowEffects } from './waterEffect.js';
-import { PrecipitationRadarOverlay } from './precipitationOverlay.js';
 
 let viewer = null;
 let dam3D = null;
@@ -28,7 +28,6 @@ let rainSystem = null;
 let cloudSystem = null;        // CloudSystem — always-on altitude-gated cloud layer
 let lightningSystem = null;   // LightningSystem — persists for the whole session
 let waterFlowEffects = null;  // Dynamic spillway chute, district logging & evacuation routes
-let precipitationRadar = null;// Catchment radar overlay
 let stormAtDamActive = false; // Storm effects begin only after the cinematic arrives
 let lastTimestamp = 0;
 let animationFrameId = null;
@@ -108,13 +107,19 @@ async function bootstrap() {
         });
       }
 
+      // Load Catchment Geometry for Volumetric Rain Emitter
+      let catchmentGeom = null;
+      if (dam.catchmentGeoJson) {
+        catchmentGeom = await loadCatchmentGeometry(dam.catchmentGeoJson, 1500);
+      }
+
       // Initialize Volumetric 3D Rain Particle System around dam
       if (!rainSystem && viewer) {
         rainSystem = new VolumetricRainSystem(viewer, {
           longitude: dam.coordinates.longitude,
           latitude: dam.coordinates.latitude,
-          elevation: 550.0
-        });
+          elevation: 200.0
+        }, catchmentGeom);
       }
 
       // Initialize WaterFlowEffects (spillway chute, district logging, depth tiers, evacuation paths)
@@ -122,15 +127,6 @@ async function bootstrap() {
         if (waterFlowEffects) waterFlowEffects.destroy();
         waterFlowEffects = new WaterFlowEffects(viewer);
         waterFlowEffects.init(simulation.villages);
-      }
-
-      // Initialize Precipitation Radar Overlay
-      if (viewer) {
-        if (precipitationRadar) precipitationRadar.destroy();
-        precipitationRadar = new PrecipitationRadarOverlay(viewer, {
-          center: { longitude: 70.4900, latitude: 22.7200 }
-        });
-        precipitationRadar.setIntensity(simulation.rainIntensity);
       }
 
       // Add clean 3D village markers in downstream valley
@@ -190,18 +186,28 @@ async function bootstrap() {
       if (simulation) simulation.setSimSpeed(speed);
     },
 
-    onToggleRadar: (show) => {
-      if (precipitationRadar) return precipitationRadar.toggleVisibility(show);
-      return false;
+    onToggleCatchment: (show) => {
+      toggleCatchmentVisibility(show);
+    },
+
+    onExecute: (hours) => {
+      if (simulation) {
+        simulation.executeDecision(simulation.gatePercent, hours);
+      }
     },
 
     onRestart: () => {
       if (simulation) simulation.reset();
+      
+      const executeBtn = document.getElementById('executeBtn');
+      if (executeBtn) {
+        executeBtn.disabled = false;
+        executeBtn.innerText = '⚡ Execute Decision';
+      }
       const stormProfile = simulation?.randomizeStorm();
       if (dam3D) dam3D.setGateOpening(simulation.gatePercent);
       if (rainSystem) rainSystem.setIntensity(simulation.rainIntensity);
       if (waterFlowEffects) waterFlowEffects.update(simulation.getMetrics());
-      if (precipitationRadar) precipitationRadar.setIntensity(simulation.rainIntensity);
       if (stormProfile) {
         updateGameHUD(simulation.getMetrics());
         showToast(`🔄 New rainfall intensity: ${stormProfile.intensity} mm/hr`);
@@ -215,10 +221,6 @@ async function bootstrap() {
       if (waterFlowEffects) {
         waterFlowEffects.destroy();
         waterFlowEffects = null;
-      }
-      if (precipitationRadar) {
-        precipitationRadar.destroy();
-        precipitationRadar = null;
       }
       flyToGlobalView(2.0);
       if (viewer) {
@@ -264,12 +266,7 @@ function startSimulationLoop() {
         waterFlowEffects.update(metrics);
       }
 
-      // 6. Update Catchment Precipitation Radar
-      if (precipitationRadar) {
-        precipitationRadar.setIntensity(metrics.rainIntensity);
-      }
-
-      // 7. Update Game Control Deck HUD
+      // 6. Update Game Control Deck HUD
       updateGameHUD(metrics);
     }
 

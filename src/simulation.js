@@ -76,7 +76,7 @@ export class DamSimulation {
     this.stormBaseRain = 40; // mm/hr
     this.stormPeakRain = 125; // mm/hr
     this.rainIntensity = this.stormBaseRain;
-    this.stormDurationSeconds = 180; // 3 minutes simulation round
+    this.stormDurationSeconds = 60; // 60 seconds observation timer
     this.elapsedSeconds = 0;
     this.isPaused = false;
     this.simSpeed = 1; // 1x, 2x, 5x
@@ -87,6 +87,11 @@ export class DamSimulation {
     this.damBreached = false;
     this.isGameOver = false;
     this.gameResult = null; // 'survived' or 'breached'
+
+    // New Game Phases: OBSERVATION vs RESOLUTION
+    this.gamePhase = 'OBSERVATION'; 
+    this.targetSimSeconds = 0;
+    this.simulatedSeconds = 0;
   }
 
   /** Creates one fixed, random rainfall intensity for the whole game run. */
@@ -111,22 +116,61 @@ export class DamSimulation {
     return this.isPaused;
   }
 
+  executeDecision(gatePercent, durationHours) {
+    if (this.gamePhase !== 'OBSERVATION') return;
+    this.gamePhase = 'RESOLUTION';
+    this.setGateOpening(gatePercent);
+    this.targetSimSeconds = durationHours * 3600; // e.g. 4 hours = 14400s
+    this.simulatedSeconds = 0;
+    // Animate the outcome over exactly 4 seconds of real-time
+    this.simSpeed = this.targetSimSeconds / 4.0;
+  }
+
   update(dtSeconds) {
     if (this.isPaused || this.isGameOver) return;
 
-    const dt = dtSeconds * this.simSpeed;
-    this.elapsedSeconds += dt;
+    if (this.gamePhase === 'OBSERVATION') {
+      this.elapsedSeconds += dtSeconds; // real-time ticking
+      
+      // Auto-execute if time runs out (default 4 hours)
+      if (this.elapsedSeconds >= this.stormDurationSeconds) {
+        this.executeDecision(this.gatePercent, 4);
+      }
+      return; // Hold hydraulic state steady during observation
+    }
 
-    // 1. Fixed precipitation for this run; the random value is chosen at start.
-    const stormPeakFactor = 0;
+    if (this.gamePhase === 'RESOLUTION') {
+      const dt = dtSeconds * this.simSpeed;
+      this.simulatedSeconds += dt;
+      this.elapsedSeconds += dtSeconds; // Keep real timer moving visually if needed
+
+      if (this.simulatedSeconds >= this.targetSimSeconds) {
+         this.isGameOver = true;
+         this.gameResult = this.damBreached ? 'breached' : 'survived';
+         return;
+      }
+
+      // Sub-step the integration to prevent numerical instability with large dt
+      const MAX_DT = 60; // Max 1 minute per step
+      let remainingDt = dt;
+      while (remainingDt > 0) {
+        const stepDt = Math.min(remainingDt, MAX_DT);
+        this.stepHydrology(stepDt);
+        remainingDt -= stepDt;
+        if (this.isGameOver) break; // Break early if dam breaches during sub-step
+      }
+    }
+  }
+
+  stepHydrology(dt) {
+    // 1. Fixed precipitation for this run
     this.rainIntensity = this.stormBaseRain;
     const baseInflow = 900 + this.stormBaseRain * 15;
     const peakInflow = 1800 + this.stormPeakRain * 36;
-    this.inflow = Math.round(baseInflow + stormPeakFactor * (peakInflow - baseInflow));
+    this.inflow = Math.round(baseInflow); // simplified inflow
 
     // 2. Outflow through Spillway Gates
     if (this.damBreached) {
-      // Uncontrolled dam overtopping discharge
       this.outflow = 24000 + (this.waterElevation - this.crestElevation) * 8000;
     } else {
       const head = Math.max(0.1, this.waterElevation - this.minPoolElevation);
@@ -134,16 +178,11 @@ export class DamSimulation {
       this.outflow = (this.gatePercent / 100) * this.maxSpillwayCapacity * headFactor;
     }
 
-    // 3. Reservoir Water Level Mass Balance
-    // Storage delta in m³ = (Inflow - Outflow) * dt
+    // 3. Mass Balance
     const netFlowM3s = this.inflow - this.outflow;
     const deltaStorageM3 = netFlowM3s * dt;
-    const deltaStorageMillionM3 = deltaStorageM3 / 1_000_000;
-
-    this.storageMillionM3 = Math.max(1200, this.storageMillionM3 + deltaStorageMillionM3);
+    this.storageMillionM3 = Math.max(1200, this.storageMillionM3 + (deltaStorageM3 / 1_000_000));
     
-    // Convert storage to water surface elevation
-    // dH = dV / Area
     const deltaElevation = deltaStorageM3 / (this.reservoirAreaKm2 * 1_000_000);
     this.waterElevation += deltaElevation;
 
@@ -154,23 +193,15 @@ export class DamSimulation {
       this.gameResult = 'breached';
     }
 
-    // 5. Downstream Village Flood & Casualty (Kill Count) Computation
+    // 5. Downstream Village Flood Computation
     let stepCasualties = 0;
     this.villages.forEach((village) => {
       const excessDischarge = Math.max(0, this.outflow - village.safeCapacityM3s);
 
       if (excessDischarge > 0) {
-        // Flood depth in meters across village plain
         village.floodDepth = +(Math.pow(excessDischarge / 750, 0.75)).toFixed(2);
-        
-        if (village.floodDepth > 0.4) {
-          village.status = "FLOODED";
-        } else {
-          village.status = "WARNING";
-        }
+        village.status = village.floodDepth > 0.4 ? "FLOODED" : "WARNING";
 
-        // Casualty accumulation rate based on flood depth severity
-        // 0.5m -> minor, 1.5m -> severe, >3m -> catastrophic
         const lethalityRate = Math.min(0.045, Math.pow(village.floodDepth / 4.5, 2.2) * 0.008);
         const remainingPopulation = Math.max(0, village.population - village.casualties);
         const newDeaths = remainingPopulation * lethalityRate * dt;
@@ -206,7 +237,8 @@ export class DamSimulation {
       gameResult: this.gameResult,
       isPaused: this.isPaused,
       simSpeed: this.simSpeed,
-      villages: this.villages
+      villages: this.villages,
+      gamePhase: this.gamePhase
     };
   }
 }
