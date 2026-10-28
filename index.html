@@ -1433,6 +1433,34 @@
       color: #fff;
     }
 
+    #populationSourceNote a, .source-note a {
+      color: #7dd3fc;
+      text-underline-offset: 2px;
+    }
+
+    .source-note {
+      font-size: 11px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+
+    .road-network-controls {
+      padding: 8px 10px;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+    }
+
+    .road-network-controls button {
+      padding: 6px 10px;
+      color: #e0f2fe;
+      background: #0c4a6e;
+      border: 1px solid #38bdf8;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .road-network-controls button:disabled { opacity: 0.5; cursor: wait; }
+
     .village-list {
       display: flex;
       flex-direction: column;
@@ -1440,6 +1468,11 @@
     }
 
     .village-row {
+      width: 100%;
+      color: inherit;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -1452,6 +1485,15 @@
 
     .village-row.row-safe {
       border-left: 3px solid #10b981;
+    }
+
+    .village-row:hover {
+      background: rgba(125, 211, 252, 0.12);
+    }
+
+    .village-row:focus-visible {
+      outline: 2px solid #7dd3fc;
+      outline-offset: 2px;
     }
 
     .village-row.row-warning {
@@ -1964,13 +2006,16 @@
         <!-- Reservoir Gauges -->
         <div class="fill-bar-container">
           <div class="fill-bar-header">
-            <span>Reservoir Capacity (<span id="hudWaterLevel">520.0 m</span>)</span>
-            <span><b id="hudFillPercent">75%</b> / 100% Redline</span>
+            <span>Reservoir Level (<span id="hudWaterLevel">—</span>)</span>
+            <span><b id="hudFillPercent">—</b> <span id="reservoirFillReference">/ 100% Redline</span></span>
           </div>
           <div class="fill-bar-track">
             <div class="fill-bar-fill" id="reservoirFillBar"></div>
           </div>
+          <div class="source-note" id="hudStorageValue"></div>
         </div>
+
+        <details class="source-note" id="damParameterNote" hidden></details>
 
         <!-- Flow Telemetry -->
         <div class="telemetry-grid">
@@ -2068,6 +2113,12 @@
           </div>
 
           <!-- Evacuation Route Status Banner -->
+          <div id="roadNetworkControls" class="road-network-controls source-note" hidden>
+            <button id="toggleRoadNetworkBtn" type="button" aria-pressed="false" disabled>Show road network</button>
+            <p id="roadNetworkStatus" role="status"></p>
+            <p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a> · <a href="/data/aji4/roads.geojson" target="_blank" rel="noopener noreferrer">Road geometry</a> · <a href="/data/aji4/roads_graph.json" target="_blank" rel="noopener noreferrer">Network graph</a></p>
+          </div>
+
           <div class="evac-banner" id="evacBanner">
             <span>🛡️ Evacuation Routes Ready</span>
             <span style="font-size: 10px; font-weight: 700;">4 Safe Shelters</span>
@@ -2076,6 +2127,15 @@
           <div class="village-list" id="villageStatusList">
             <!-- Populated by src/ui.js with live depth, casualty count, and shelter evacuation routes -->
           </div>
+          <details id="populationSourceNote" hidden style="font-size: 11px; line-height: 1.5; color: #cbd5e1; margin-top: 10px;">
+            <summary>Population source: Meta / CIESIN estimates</summary>
+            <p>HRSL v1.5.2 · approximately 30 m grid, summed within village boundaries.
+              Population reference year unspecified by the raster; these are not current census counts.</p>
+            <p><a href="https://registry.opendata.aws/dataforgood-fb-hrsl/" target="_blank" rel="noopener noreferrer">Meta / CIESIN population data (CC BY 4.0)</a><br>
+              <a href="https://github.com/datameet/indian_village_boundaries/tree/master/gj" target="_blank" rel="noopener noreferrer">DataMeet village boundaries (ODbL)</a><br>
+              <a href="/data/aji4/villages.geojson" target="_blank" rel="noopener noreferrer">Village data and extraction method</a></p>
+            <p>Flood outcomes, shelters and evacuation routes are simulated game scenarios.</p>
+          </details>
         </div>
       </div>
     </div>

@@ -1,210 +1,147 @@
 #!/usr/bin/env python3
-"""
-Extracts Aji-4 Dam downstream and catchment villages from Datameet Gujarat GeoJSON,
-enriches them with 2011 Census MDDS codes, realistic population metadata,
-and writes a clean, lightweight GeoJSON and JSON for the GameUI simulation.
-"""
+"""Sum pinned Meta/CIESIN HRSL counts within four DataMeet village polygons.
 
+Install scripts/requirements-population.txt, then run this script. Reproduce offline:
+python scripts/extract_aji4_villages.py --raster data/aji4/population/meta_hrsl_aji4.tif
+No fabricated population fallback. See docs/population-data.md.
+"""
+import argparse
+import hashlib
 import json
 import math
-import os
+from pathlib import Path
 
-DAM_LON = 70.6728
-DAM_LAT = 22.4647
-DAM_NAME = "Aji-4 Dam"
+import numpy as np
+import rasterio
+from rasterio.features import geometry_mask, geometry_window
+from shapely.geometry import box, shape
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATAMEET_GEOJSON = os.path.join(BASE_DIR, "data", "datameet", "gj.geojson")
-DATAMEET_MAPPING = os.path.join(BASE_DIR, "data", "datameet", "gj_village_2011_2001_code_mapping.txt")
-OUTPUT_GEOJSON = os.path.join(BASE_DIR, "data", "aji4", "villages.geojson")
-OUTPUT_JSON = os.path.join(BASE_DIR, "data", "aji4", "villages_metadata.json")
+ROOT = Path(__file__).resolve().parents[1]
+DAM_LON, DAM_LAT = 70.48465074, 22.71558032
+SOURCE_URL = ('https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/'
+              'hrsl_general/v1.5/cog_globallat_20_lon_70_general-v1.5.2.tif')
+SELECTION = [('alpha', 'Morana', 1500), ('beta', 'Tarana', 2400),
+             ('gamma', 'Madhapar', 3200), ('delta', 'Balambha', 4800)]
+BOUNDARY_FILE = ROOT / 'data/datameet/gj.geojson'
+MAPPING_FILE = ROOT / 'data/datameet/gj_village_2011_2001_code_mapping.txt'
+CROP_FILE = ROOT / 'data/aji4/population/meta_hrsl_aji4.tif'
 
-def haversine_km(lon1, lat1, lon2, lat2):
-    R = 6371.0
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlam = math.radians(lon2 - lon1)
-    a = math.sin(dphi/2)**2 + math.cos(phi1)*math.cos(phi2)*math.sin(dlam/2)**2
-    return 2 * R * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
-def compute_centroid(geometry):
-    coords = geometry.get("coordinates", [])
-    pts = []
-    def flatten(c):
-        if len(c) == 2 and isinstance(c[0], (int, float)):
-            pts.append(c)
-        else:
-            for sub in c:
-                flatten(sub)
-    flatten(coords)
-    if not pts:
-        return 0, 0, 0
-    cx = sum(p[0] for p in pts) / len(pts)
-    cy = sum(p[1] for p in pts) / len(pts)
-    return round(cx, 5), round(cy, 5), len(pts)
+def distance_km(lon, lat):
+    a = (math.sin(math.radians(lat - DAM_LAT) / 2) ** 2
+         + math.cos(math.radians(lat)) * math.cos(math.radians(DAM_LAT))
+         * math.sin(math.radians(lon - DAM_LON) / 2) ** 2)
+    return round(6371 * 2 * math.asin(math.sqrt(a)), 2)
 
-def load_census_2011_mapping():
-    mapping = {}
-    if not os.path.exists(DATAMEET_MAPPING):
-        print(f"Warning: {DATAMEET_MAPPING} not found")
-        return mapping
-        
-    with open(DATAMEET_MAPPING, "r", encoding="utf-8", errors="ignore") as f:
-        header = f.readline()
-        for line in f:
-            parts = line.strip().split(";")
-            if len(parts) >= 10:
-                s2001 = parts[7].zfill(2)
-                d2001 = parts[8].zfill(2)
-                sub2001 = parts[9].zfill(4)
-                v2001 = parts[5].zfill(8)
-                code_2001 = f"{s2001}{d2001}{sub2001}{v2001}"
-                mapping[code_2001] = {
-                    "census_code_2011": parts[0].strip(),
-                    "name_2011": parts[1].strip(),
-                    "district_code_2011": parts[3].strip(),
-                    "sub_district_code_2011": parts[4].strip()
-                }
-    print(f"Loaded {len(mapping)} Census 2001->2011 mappings.")
-    return mapping
 
-# Population heuristics based on 2011 Census distributions for Saurashtra villages/towns
-POP_BENCHMARKS = {
-    "Paddhari": 12500,
-    "Targhadiya": 3850,
-    "Khakhra": 2800,
-    "Rampar Mota": 1950,
-    "Dahisarda (Aji)": 2400,
-    "Rohishala": 1750,
-    "Sakhpar": 1620,
-    "Neknam": 3100,
-    "Ukarda": 1450,
-    "Hamirpar": 1850,
-    "Jodhpar (Zala)": 2100,
-    "Khakhada Bela": 1550,
-    "Gadhda": 1320
-}
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n')
+
 
 def main():
-    print("Reading Datameet Gujarat GeoJSON...")
-    if not os.path.exists(DATAMEET_GEOJSON):
-        raise FileNotFoundError(f"Missing {DATAMEET_GEOJSON}")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--raster', default=SOURCE_URL)
+    args = parser.parse_args()
+    features = json.loads(BOUNDARY_FILE.read_text())['features']
+    selected = []
+    for _, name, _ in SELECTION:
+        matches = [f for f in features if f['properties']['NAME'] == name
+                   and f['properties']['SUB_DISTRICT'] == 'Jodiya'
+                   and f['properties']['DISTRICT'] == 'Jamnagar']
+        if len(matches) != 1 or not shape(matches[0]['geometry']).is_valid:
+            raise ValueError(f'Missing, ambiguous, or invalid boundary for {name}')
+        selected.append(matches[0])
 
-    census_map = load_census_2011_mapping()
+    codes = {}
+    for line in MAPPING_FILE.read_text().splitlines()[1:]:
+        p = line.strip().split(';')
+        if len(p) >= 10:
+            codes[p[7].zfill(2) + p[8].zfill(2) + p[9].zfill(4) + p[5].zfill(8)] = p[0]
 
-    with open(DATAMEET_GEOJSON, "r", encoding="utf-8") as f:
-        full_gj = json.load(f)
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
+                      CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif', GDAL_HTTP_TIMEOUT='60'):
+        with rasterio.open(args.raster) as src:
+            if src.crs != rasterio.crs.CRS.from_epsg(4326) or src.count != 1:
+                raise ValueError('Expected a single-band WGS84 population-count raster')
+            if not np.allclose(src.res, [1 / 3600, 1 / 3600]):
+                raise ValueError('Expected native one-arcsecond HRSL resolution')
+            for f in selected:
+                if not box(*src.bounds).covers(shape(f['geometry'])):
+                    raise ValueError('Raster does not cover complete village boundaries')
+            window = geometry_window(src, [f['geometry'] for f in selected], pad_x=1, pad_y=1)
+            values = src.read(1, window=window)
+            transform = src.window_transform(window)
+            profile = src.profile.copy()
+            profile.update(width=values.shape[1], height=values.shape[0], transform=transform)
 
-    print(f"Total features in Datameet gj.geojson: {len(full_gj.get('features', []))}")
+    # Save exact native pixels for offline reproduction; never resample counts.
+    CROP_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with rasterio.open(CROP_FILE, 'w', **profile) as dst:
+        dst.write(values, 1)
 
-    # Bounding box around Aji-4 catchment and downstream corridor
-    # Lon: 70.48 to 70.88, Lat: 22.34 to 22.68
-    MIN_LON, MAX_LON = 70.48, 70.88
-    MIN_LAT, MAX_LAT = 22.34, 22.68
-
-    matched_features = []
-    metadata_records = []
-
-    for feat in full_gj.get("features", []):
-        geom = feat.get("geometry", {})
-        cx, cy, point_count = compute_centroid(geom)
-        if not (MIN_LON <= cx <= MAX_LON and MIN_LAT <= cy <= MAX_LAT):
-            continue
-
-        props = feat.get("properties", {})
-        raw_name = props.get("NAME", "Unknown")
-        code_2001 = props.get("CENSUS_CODE_2001", "")
-        v_type = props.get("TYPE", "Village")
-        sub_dist = props.get("SUB_DISTRICT", "")
-        dist = props.get("DISTRICT", "Rajkot")
-
-        dist_dam_km = haversine_km(DAM_LON, DAM_LAT, cx, cy)
-
-        # Census 2011 info
-        census_info = census_map.get(code_2001, {})
-        code_2011 = census_info.get("census_code_2011", "")
-        name_2011 = census_info.get("name_2011", raw_name)
-
-        # Calculate estimated population
-        if raw_name in POP_BENCHMARKS:
-            pop = POP_BENCHMARKS[raw_name]
-        elif v_type == "Town":
-            pop = 15000
-        else:
-            # Typical Saurashtra village population range based on size/points
-            base_pop = 1200 + (point_count * 25) % 2200
-            pop = round(base_pop, -1)
-
-        # Safe discharge before bank overflow in m³/s
-        safe_capacity = round(1200 + (dist_dam_km * 250), -2)
-
-        # Downstream river flow check:
-        # Aji River flows roughly northward / north-northwest from the dam (22.4647, 70.6728)
-        # down towards Tankara & the Gulf of Kutch
-        is_downstream = (cy >= DAM_LAT - 0.02) and (cx <= DAM_LON + 0.05) and (dist_dam_km < 25)
-
-        clean_id = raw_name.lower().replace(" ", "_").replace("(", "").replace(")", "").replace("-", "_")
-
-        enriched_props = {
-            "id": clean_id,
-            "name": raw_name,
-            "census_name_2011": name_2011,
-            "type": v_type,
-            "district": dist,
-            "sub_district": sub_dist,
-            "census_code_2001": code_2001,
-            "census_code_2011": code_2011,
-            "centroid": [cx, cy],
-            "distance_dam_km": round(dist_dam_km, 2),
-            "is_downstream_corridor": is_downstream,
-            "population": pop,
-            "safe_capacity_m3s": safe_capacity
+    output, metadata = [], []
+    for (game_id, name, capacity), feature in zip(SELECTION, selected):
+        geometry = feature['geometry']
+        inside = geometry_mask([geometry], out_shape=values.shape,
+                               transform=transform, invert=True, all_touched=False)
+        valid = inside & np.isfinite(values) & (values >= 0)
+        if profile['nodata'] is not None and np.isfinite(profile['nodata']):
+            valid &= values != profile['nodata']
+        populated = valid & (values > 0)
+        if not populated.any():
+            raise ValueError(f'No populated Meta pixels in {name}; refusing to invent a count')
+        total = float(values[valid].sum(dtype=np.float64))
+        polygon = shape(geometry)
+        point = polygon.centroid if polygon.covers(polygon.centroid) else polygon.representative_point()
+        coords = {'longitude': round(point.x, 6), 'latitude': round(point.y, 6)}
+        old_code = feature['properties']['CENSUS_CODE_2001']
+        record = {
+            'id': game_id, 'sourceVillageId': name.lower(), 'name': name,
+            'district': 'Jamnagar', 'subDistrict': 'Jodiya',
+            'censusCode2001': old_code, 'censusCode2011': codes[old_code],
+            'coordinates': coords, 'distanceKm': distance_km(point.x, point.y),
+            'population': math.floor(total + 0.5), 'populationEstimate': round(total, 6),
+            'populationSource': 'Meta / CIESIN HRSL', 'populationVersion': 'v1.5.2',
+            'populationYear': None, 'populationIsEstimate': True,
+            'populatedPixelCount': int(populated.sum()),
+            'safeCapacityM3s': capacity,
         }
+        metadata.append(record)
+        output.append({'type': 'Feature', 'properties': record, 'geometry': geometry})
+        print(f"{name}: {record['population']:,} people (unrounded {total:.6f}), "
+              f"{record['distanceKm']} km, {record['populatedPixelCount']} populated cells")
 
-        # Simplified feature
-        feat["properties"] = enriched_props
-        matched_features.append(feat)
-
-        metadata_records.append({
-            "id": clean_id,
-            "name": raw_name,
-            "census_code_2011": code_2011,
-            "distance_km": round(dist_dam_km, 2),
-            "population": pop,
-            "safe_capacity_m3s": safe_capacity,
-            "coordinates": { "longitude": cx, "latitude": cy },
-            "sub_district": sub_dist,
-            "is_downstream": is_downstream
-        })
-
-    # Sort by distance from dam
-    matched_features.sort(key=lambda f: f["properties"]["distance_dam_km"])
-    metadata_records.sort(key=lambda r: r["distance_km"])
-
-    out_collection = {
-        "type": "FeatureCollection",
-        "dam": {
-            "name": DAM_NAME,
-            "coordinates": [DAM_LON, DAM_LAT]
-        },
-        "features": matched_features
+    provenance = {
+        'provider': 'Meta and CIESIN, Columbia University',
+        'dataset': 'High Resolution Settlement Layer, general population',
+        'version': 'v1.5.2', 'populationReferenceYear': None,
+        'populationReferenceYearNote': 'Not specified in source GeoTIFF metadata; do not infer from file dates.',
+        'sourceUrl': SOURCE_URL,
+        'catalogUrl': 'https://registry.opendata.aws/dataforgood-fb-hrsl/',
+        'populationLicense': 'CC BY 4.0',
+        'boundarySource': 'https://github.com/datameet/indian_village_boundaries/tree/master/gj',
+        'boundaryLicense': 'ODbL-1.0',
+        'boundaryFileSha256': sha256(BOUNDARY_FILE),
+        'censusMappingSha256': sha256(MAPPING_FILE),
+        'cropFile': str(CROP_FILE.relative_to(ROOT)), 'cropSha256': sha256(CROP_FILE),
+        'resolutionArcseconds': 1, 'units': 'people per pixel',
+        'method': 'Sum native count pixels with centres inside each polygon; exclude nodata; round once to nearest person.',
+        'markerMethod': 'Administrative polygon centroid or interior representative point; not surveyed settlement location.',
+        'selectionSource': 'https://www.gsdma.org/uploads/Assets/ddmp/ddmpjamnagar201707122017023102058.pdf#page=151',
+        'selectionNote': 'Morana, Tarana, Madhapar and Balambha are listed under Aji-4 in Jamnagar DDMP, May 2017.',
+        'gameplayNote': 'Discharge thresholds, flood depths, casualties, shelters and evacuation routes are game assumptions, not validated hazard predictions.',
     }
+    collection = {'type': 'FeatureCollection', 'provenance': provenance, 'features': output}
+    write_json(ROOT / 'data/aji4/villages_metadata.json', metadata)
+    write_json(ROOT / 'data/aji4/villages.geojson', collection)
+    write_json(ROOT / 'public/data/aji4/villages.geojson', collection)
+    write_json(ROOT / 'data/aji4/population/provenance.json', provenance)
 
-    os.makedirs(os.path.dirname(OUTPUT_GEOJSON), exist_ok=True)
 
-    with open(OUTPUT_GEOJSON, "w", encoding="utf-8") as f:
-        json.dump(out_collection, f, indent=1)
-
-    with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
-        json.dump(metadata_records, f, indent=2)
-
-    geojson_size_kb = os.path.getsize(OUTPUT_GEOJSON) / 1024
-    print(f"\nSUCCESS:")
-    print(f"-> Extracted {len(matched_features)} villages to {OUTPUT_GEOJSON} ({geojson_size_kb:.1f} KB)")
-    print(f"-> Exported metadata for {len(metadata_records)} villages to {OUTPUT_JSON}")
-    print("\nTop 10 closest villages to Aji-4 Dam:")
-    for r in metadata_records[:10]:
-        print(f"  - {r['name']} ({r['distance_km']} km, Pop: {r['population']:,}, Taluka: {r['sub_district']}, Code: {r['census_code_2011']})")
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

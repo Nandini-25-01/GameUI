@@ -3,6 +3,7 @@ import {
   initCesiumScene, 
   flyToGlobalView, 
   setCameraPreset, 
+  focusVillage,
   setActiveDam,
   setupVillageMarkers, 
   updateVillageMarkers, 
@@ -14,6 +15,7 @@ import { VolumetricRainSystem } from './weather.js';
 import { loadReservoirLayer, removeReservoirLayer } from './reservoir.js';
 import { loadCatchmentLayer, removeCatchmentLayer, toggleCatchmentVisibility } from './catchment.js';
 import { loadCatchmentGeometry } from './catchmentGeometry.js';
+import { loadRoadNetwork, removeRoadNetwork, setRoadNetworkVisible } from './roadNetwork.js';
 import {
   initUI,
   setLandscapePreviewPlacement,
@@ -21,7 +23,8 @@ import {
   setLandscapePreviewStatus,
   updateGameHUD,
   showToast,
-  setDateModeState
+  setDateModeState,
+  setRoadNetworkState
 } from './ui.js';
 import { stormState } from './stormState.js';
 import { LightningSystem } from './lightning.js';
@@ -218,6 +221,16 @@ async function prepareDamPreview(dam) {
 
   simulation.reset(dam);
   updateGameHUD(simulation.getMetrics());
+
+  setRoadNetworkState({ available: false, loading: Boolean(dam.roadsGeoJson), visible: false });
+  loadRoadNetwork(viewer, dam).then(state => {
+    if (loadVersion === previewLoadVersion) setRoadNetworkState(state);
+  }).catch(error => {
+    if (loadVersion === previewLoadVersion) {
+      setRoadNetworkState({ available: false, visible: false, error: 'Road data could not be loaded.' });
+      console.warn('Road layer:', error);
+    }
+  });
 
   if (dam3D) dam3D.destroy();
   if (viewer) {
@@ -421,10 +434,22 @@ async function bootstrap() {
       if (dam3D) {
         dam3D.setGateOpening(percent);
       }
+      return simulation?.computeGateOutflow();
     },
 
     onCameraChange: (preset) => {
       setCameraPreset(preset);
+    },
+
+    onVillageSelect: (id) => {
+      const village = simulation?.villages.find(v => v.id === id);
+      if (!village) return;
+      document.querySelectorAll('.cam-btn').forEach(button => button.classList.remove('active'));
+      focusVillage(village);
+    },
+
+    onToggleRoads: (visible) => {
+      return setRoadNetworkVisible(visible);
     },
 
     onTogglePause: () => {
@@ -447,7 +472,7 @@ async function bootstrap() {
     },
 
     onRestart: () => {
-      if (simulation) simulation.reset();
+      if (simulation) simulation.reset(currentDam);
       const restartedStormArea = assignRandomRunStormArea(currentDam);
       if (restartedStormArea) focusRunStormArea(restartedStormArea, false);
       
@@ -497,6 +522,8 @@ async function bootstrap() {
         waterFlowEffects = null;
       }
       setupVillageMarkers([]);
+      removeRoadNetwork(viewer);
+      setRoadNetworkState({ available: false, visible: false });
       flyToGlobalView(2.0);
       if (viewer) {
         removeReservoirLayer(viewer);

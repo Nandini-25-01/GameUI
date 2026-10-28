@@ -3,59 +3,33 @@ import * as Cesium from 'cesium';
 /**
  * High Ground Evacuation Shelters for downstream settlements
  */
+// Scenario shelters are generated relative to the active villages. These are
+// gameplay locations, not surveyed relief centres or validated safe routes.
 export const EVACUATION_SHELTERS = [
-  {
-    id: "shelter-alpha",
-    villageId: "alpha",
-    name: "Shelter Alpha (Targhadi Plateau)",
-    coordinates: { longitude: 70.4890, latitude: 22.7360, height: 250 },
-    capacity: 2500,
-    elevationLabel: "Elevation: 250m MSL (+38m safe)"
-  },
-  {
-    id: "shelter-beta",
-    villageId: "beta",
-    name: "Shelter Beta (Paddhari Heights)",
-    coordinates: { longitude: 70.4390, latitude: 22.7610, height: 245 },
-    capacity: 6500,
-    elevationLabel: "Elevation: 245m MSL (+42m safe)"
-  },
-  {
-    id: "shelter-gamma",
-    villageId: "gamma",
-    name: "Shelter Gamma (Khakhra Safe Ridge)",
-    coordinates: { longitude: 70.4180, latitude: 22.7780, height: 240 },
-    capacity: 12000,
-    elevationLabel: "Elevation: 240m MSL (+45m safe)"
-  },
-  {
-    id: "shelter-delta",
-    villageId: "delta",
-    name: "Shelter Delta (Rampar Safe Hub)",
-    coordinates: { longitude: 70.3920, latitude: 22.8080, height: 235 },
-    capacity: 20000,
-    elevationLabel: "Elevation: 235m MSL (+50m safe)"
-  }
+  { id: 'shelter-alpha', villageId: 'alpha', offsetLon: 0.012, offsetLat: 0.008 },
+  { id: 'shelter-beta', villageId: 'beta', offsetLon: -0.012, offsetLat: 0.008 },
+  { id: 'shelter-gamma', villageId: 'gamma', offsetLon: -0.012, offsetLat: 0.008 },
+  { id: 'shelter-delta', villageId: 'delta', offsetLon: -0.012, offsetLat: 0.008 }
 ];
 
 /**
- * Main river channel centerline coordinates from Aji 4 Dam to Rampar
+ * Illustrative game water-flow path from Aji 4 Dam (not a surveyed river centreline)
  */
 const RIVER_CHANNEL_WAYPOINTS = [
   { longitude: 70.4846, latitude: 22.7155, height: 210 }, // Dam spillway mouth
   { longitude: 70.4828, latitude: 22.7180, height: 205 }, // Spillway chute foot
   { longitude: 70.4795, latitude: 22.7215, height: 198 },
   { longitude: 70.4755, latitude: 22.7250, height: 192 },
-  { longitude: 70.4720, latitude: 22.7281, height: 186 }, // Targhadi
+  { longitude: 70.4720, latitude: 22.7281, height: 186 }, // Illustrative path
   { longitude: 70.4660, latitude: 22.7340, height: 180 },
   { longitude: 70.4600, latitude: 22.7400, height: 174 },
-  { longitude: 70.4531, latitude: 22.7470, height: 168 }, // Paddhari
+  { longitude: 70.4531, latitude: 22.7470, height: 168 }, // Illustrative path
   { longitude: 70.4460, latitude: 22.7540, height: 162 },
   { longitude: 70.4390, latitude: 22.7600, height: 156 },
-  { longitude: 70.4342, latitude: 22.7659, height: 150 }, // Khakhra
+  { longitude: 70.4342, latitude: 22.7659, height: 150 }, // Illustrative path
   { longitude: 70.4260, latitude: 22.7740, height: 144 },
   { longitude: 70.4170, latitude: 22.7820, height: 138 },
-  { longitude: 70.4090, latitude: 22.7911, height: 130 }  // Rampar
+  { longitude: 70.4090, latitude: 22.7911, height: 130 }  // Illustrative path
 ];
 
 /**
@@ -183,9 +157,19 @@ export class WaterFlowEffects {
    * 3. Evacuation Routes & High-Ground Relief Shelters
    */
   createEvacuationRoutesAndShelters(villages) {
-    EVACUATION_SHELTERS.forEach(shelter => {
-      const village = villages.find(v => v.id === shelter.villageId);
+    EVACUATION_SHELTERS.forEach(template => {
+      const village = villages.find(v => v.id === template.villageId);
       if (!village || !village.coordinates) return;
+      const shelter = {
+        ...template,
+        name: `Game shelter — ${village.name}`,
+        coordinates: {
+          longitude: village.coordinates.longitude + template.offsetLon,
+          latitude: village.coordinates.latitude + template.offsetLat,
+          height: 250
+        },
+        elevationLabel: 'Simulated shelter location'
+      };
 
       // 3A. Evacuation Route Polyline
       // Route originates in village center, weaves through safe terrain to high-ground shelter

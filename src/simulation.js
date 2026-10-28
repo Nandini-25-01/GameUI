@@ -4,52 +4,9 @@
  * flood inundation depth, and casualty accumulation (Kill Count).
  */
 
-export const DOWNSTREAM_VILLAGES = [
-  {
-    id: "alpha",
-    name: "Targhadi",
-    distanceKm: 2.0,
-    population: 1850,
-    safeCapacityM3s: 1500, // River capacity before bank overflow
-    coordinates: { longitude: 70.4720, latitude: 22.7281 },
-    floodDepth: 0,
-    casualties: 0,
-    status: "Safe"
-  },
-  {
-    id: "beta",
-    name: "Paddhari",
-    distanceKm: 5.0,
-    population: 5200,
-    safeCapacityM3s: 2400,
-    coordinates: { longitude: 70.4531, latitude: 22.7470 },
-    floodDepth: 0,
-    casualties: 0,
-    status: "Safe"
-  },
-  {
-    id: "gamma",
-    name: "Khakhra",
-    distanceKm: 8.0,
-    population: 9800,
-    safeCapacityM3s: 3200,
-    coordinates: { longitude: 70.4342, latitude: 22.7659 },
-    floodDepth: 0,
-    casualties: 0,
-    status: "Safe"
-  },
-  {
-    id: "delta",
-    name: "Rampar",
-    distanceKm: 12.0,
-    population: 16500,
-    safeCapacityM3s: 4800,
-    coordinates: { longitude: 70.4090, latitude: 22.7911 },
-    floodDepth: 0,
-    casualties: 0,
-    status: "Safe"
-  }
-];
+import aji4Villages from '../data/aji4/villages_metadata.json' with { type: 'json' };
+
+export const DOWNSTREAM_VILLAGES = aji4Villages;
 
 export class DamSimulation {
   constructor() {
@@ -72,6 +29,25 @@ export class DamSimulation {
     this.outflow = 1275; // m³/s
     this.storageMillionM3 = 2750; // Current storage in million m³
     this.maxStorageMillionM3 = 3280; // Total capacity
+
+    // Aji IV's published dimensions replace the inherited generic dam values.
+    // The storage interpolation and gate equation remain explicit game proxies
+    // until the owner's stage-storage and gate rating curves are available.
+    this.parameterProfile = dam?.parameters || null;
+    if (this.parameterProfile) {
+      const p = this.parameterProfile.verified;
+      const fraction = this.parameterProfile.simulationAssumptions.initialLiveStorageFraction;
+      this.minPoolElevation = p.spillwayCrestLevelM; // Head/storage reference proxy, NOT verified MDDL.
+      this.fullReservoirElevation = p.fullReservoirLevelM;
+      this.crestElevation = p.damTopLevelM; // Dam top, distinct from spillway crest.
+      this.maxStorageMillionM3 = p.grossStorageMcm;
+      this.deadStorageMillionM3 = p.grossStorageMcm - p.liveStorageMcm;
+      this.reservoirAreaKm2 = p.liveStorageMcm / (p.fullReservoirLevelM - p.spillwayCrestLevelM);
+      this.storageMillionM3 = this.deadStorageMillionM3 + p.liveStorageMcm * fraction;
+      this.waterElevation = p.spillwayCrestLevelM + (p.fullReservoirLevelM - p.spillwayCrestLevelM) * fraction;
+      this.maxSpillwayCapacity = p.designSpillwayCapacityM3s;
+      this.outflow = this.computeGateOutflow();
+    }
 
     // Storm conditions
     this.stormBaseRain = 40; // mm/hr
@@ -155,6 +131,12 @@ export class DamSimulation {
     this.gatePercent = Math.max(0, Math.min(100, percent));
   }
 
+  computeGateOutflow() {
+    const head = Math.max(0, this.waterElevation - this.minPoolElevation);
+    const referenceHead = this.fullReservoirElevation - this.minPoolElevation;
+    return (this.gatePercent / 100) * this.maxSpillwayCapacity * Math.sqrt(head / referenceHead);
+  }
+
   setSimSpeed(speed) {
     this.simSpeed = speed;
   }
@@ -224,6 +206,10 @@ export class DamSimulation {
     // 2. Outflow through Spillway Gates
     if (this.damBreached) {
       this.outflow = 24000 + (this.waterElevation - this.crestElevation) * 8000;
+    } else if (this.parameterProfile) {
+      // Availability limiting prevents releasing water that is not in storage.
+      const availableM3s = Math.max(0, (this.storageMillionM3 - this.deadStorageMillionM3) * 1e6 / dt + this.inflow);
+      this.outflow = Math.min(this.computeGateOutflow(), availableM3s);
     } else {
       const head = Math.max(0.1, this.waterElevation - this.minPoolElevation);
       const headFactor = Math.sqrt(head / (this.fullReservoirElevation - this.minPoolElevation));
@@ -233,10 +219,14 @@ export class DamSimulation {
     // 3. Mass Balance
     const netFlowM3s = this.inflow - this.outflow;
     const deltaStorageM3 = netFlowM3s * dt;
-    this.storageMillionM3 = Math.max(1200, this.storageMillionM3 + (deltaStorageM3 / 1_000_000));
-    
-    const deltaElevation = deltaStorageM3 / (this.reservoirAreaKm2 * 1_000_000);
-    this.waterElevation += deltaElevation;
+    if (this.parameterProfile) {
+      this.storageMillionM3 = Math.max(this.deadStorageMillionM3, this.storageMillionM3 + deltaStorageM3 / 1e6);
+      this.waterElevation = this.minPoolElevation + (this.storageMillionM3 - this.deadStorageMillionM3) / this.reservoirAreaKm2;
+    } else {
+      this.storageMillionM3 = Math.max(1200, this.storageMillionM3 + (deltaStorageM3 / 1_000_000));
+      const deltaElevation = deltaStorageM3 / (this.reservoirAreaKm2 * 1_000_000);
+      this.waterElevation += deltaElevation;
+    }
 
     // 4. Overtopping Check
     if (this.waterElevation >= this.crestElevation && !this.damBreached) {
@@ -270,7 +260,9 @@ export class DamSimulation {
   }
 
   getMetrics() {
-    const fillPercent = Math.min(120, ((this.waterElevation - this.minPoolElevation) / (this.crestElevation - this.minPoolElevation)) * 100);
+    const fillPercent = this.parameterProfile
+      ? this.storageMillionM3 / this.maxStorageMillionM3 * 100
+      : Math.min(120, ((this.waterElevation - this.minPoolElevation) / (this.crestElevation - this.minPoolElevation)) * 100);
 
     return {
       waterElevation: +this.waterElevation.toFixed(2),
@@ -280,6 +272,7 @@ export class DamSimulation {
       inflow: Math.round(this.inflow),
       outflow: Math.round(this.outflow),
       gatePercent: this.gatePercent,
+      gateDischargeEstimate: this.computeGateOutflow(),
       rainIntensity: Math.round(this.rainIntensity),
       elapsedSeconds: Math.round(this.elapsedSeconds),
       remainingSeconds: Math.max(0, Math.round(this.stormDurationSeconds - this.elapsedSeconds)),
@@ -291,6 +284,7 @@ export class DamSimulation {
       simSpeed: this.simSpeed,
       villages: this.villages,
       gamePhase: this.gamePhase,
+      parameterProfile: this.parameterProfile,
       isDateMode: this.isDateMode,
       selectedDate: this.selectedDate,
       dailyPrecipitationMm: this.dailyPrecipitationMm

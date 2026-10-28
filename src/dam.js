@@ -1,3 +1,6 @@
+import aji4Villages from '../data/aji4/villages_metadata.json' with { type: 'json' };
+import aji4Parameters from '../data/aji4/dam_parameters.json' with { type: 'json' };
+
 // List of dams supported in the simulation with authentic geographic coordinates and downstream settlements
 export const DAMS_DATA = [
   {
@@ -16,25 +19,23 @@ export const DAMS_DATA = [
       roll: 0
     },
     overview: {
-      type: "Earth-Core Rockfill Dam",
-      height: "160 m (525 ft)",
-      length: "617 m (2,024 ft)",
-      catchmentArea: "1,789.34 km²",
-      reservoirCapacity: "3,280 million m³",
-      installedCapacity: "600 MW"
+      type: "Composite dam · Irrigation",
+      height: `${aji4Parameters.verified.heightAboveLowestFoundationM} m above lowest foundation`,
+      length: `${aji4Parameters.verified.damLengthM} m (CWC register)`,
+      catchmentArea: "1,789.34 km² (repository GIS)",
+      reservoirCapacity: `${aji4Parameters.verified.grossStorageMcm} million m³ (state report)`
     },
+    parameters: aji4Parameters,
+    roadsGeoJson: '/data/aji4/roads.geojson',
+    roadsSummaryJson: '/data/aji4/roads_summary.json',
+    roadsGraphJson: '/data/aji4/roads_graph.json',
     reservoirGeoJson: "/data/reservoir/reservoir.geojson",
     catchmentGeoJson: "/data/aji4/catchment.geojson",
     catchmentAreaKm2: 1789.34,
     precipitationCsv: "/data/aji4/Aji_4_precipitation_2024_2025.csv",
     precipitationJson: "/data/aji4/precipitation_timeseries.json",
     villagesGeoJson: "/data/aji4/villages.geojson",
-    villages: [
-      { id: "alpha", name: "Targhadi", distanceKm: 2.0, population: 1850, safeCapacityM3s: 1500, offsetLon: -0.0126, offsetLat: 0.0125 },
-      { id: "beta", name: "Paddhari", distanceKm: 5.0, population: 5200, safeCapacityM3s: 2400, offsetLon: -0.0315, offsetLat: 0.0314 },
-      { id: "gamma", name: "Khakhra", distanceKm: 8.0, population: 9800, safeCapacityM3s: 3200, offsetLon: -0.0504, offsetLat: 0.0503 },
-      { id: "delta", name: "Rampar", distanceKm: 12.0, population: 16500, safeCapacityM3s: 4800, offsetLon: -0.0756, offsetLat: 0.0755 }
-    ]
+    villages: aji4Villages
   },
   {
     id: "jayakwadi",

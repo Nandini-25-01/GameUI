@@ -1,4 +1,5 @@
 import * as Cesium from 'cesium';
+import { populationDescription } from './population.js';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 
 Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6InBmTWdQZE55RnBnSTZxeU4iLCJqdGkiOiI5MWY0YjRiOS1lYmU4LTQyZDAtOTZmZi1iNGI1ZTU3OTE0MjUiLCJpZCI6NDY4ODIwLCJpc3MiOiJodHRwczovL2FwaS5jZXNpdW0uY29tIiwiYXVkIjoidW5kZWZpbmVkX2RlZmF1bHQiLCJpYXQiOjE3ODY5NjMwNzF9.ynqWjgr4GpQflcOBzaCh2zz37xsiDedkFMTF2a1zQ9Y';
@@ -282,6 +283,7 @@ export function setupVillageMarkers(villages) {
 
     const entity = viewer.entities.add({
       name: v.name,
+      description: populationDescription(v),
       position: Cesium.Cartesian3.fromDegrees(vLon, vLat, baseHeight),
       point: {
         pixelSize: 10,
@@ -290,7 +292,7 @@ export function setupVillageMarkers(villages) {
         outlineWidth: 2
       },
       label: {
-        text: `🏘️ ${v.name} (Pop: ${v.population.toLocaleString()})`,
+        text: `🏘️ ${v.name}`,
         font: '600 12px -apple-system, sans-serif',
         fillColor: Cesium.Color.WHITE,
         outlineColor: Cesium.Color.BLACK,
@@ -324,8 +326,24 @@ export function updateVillageMarkers(villages) {
     } else {
       entity.point.color = Cesium.Color.fromCssColorString('#10b981');
       entity.point.pixelSize = 10;
-      entity.label.text = `🏘️ ${v.name} (Pop: ${v.population.toLocaleString()})`;
+      entity.label.text = `🏘️ ${v.name}`;
     }
+  });
+}
+
+/** Centre the map over a settlement selected in the sidebar. */
+export function focusVillage(village) {
+  if (!viewer || !village?.coordinates) return;
+  const { longitude, latitude } = village.coordinates;
+  if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return;
+  const terrainHeight = viewer.scene.globe.getHeight(
+    Cesium.Cartographic.fromDegrees(longitude, latitude)
+  ) ?? 0;
+  viewer.camera.cancelFlight();
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(longitude, latitude, terrainHeight + 3200),
+    orientation: { heading: 0, pitch: -Cesium.Math.PI_OVER_TWO, roll: 0 },
+    duration: 1.5
   });
 }
 

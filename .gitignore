@@ -1,5 +1,9 @@
 node_modules/
 dist/
+artifacts/
+.venv-population/
+__pycache__/
+*.pyc
 .DS_Store
 *.local
 public/data/inundation/

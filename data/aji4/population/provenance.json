@@ -1,0 +1,23 @@
+{
+  "provider": "Meta and CIESIN, Columbia University",
+  "dataset": "High Resolution Settlement Layer, general population",
+  "version": "v1.5.2",
+  "populationReferenceYear": null,
+  "populationReferenceYearNote": "Not specified in source GeoTIFF metadata; do not infer from file dates.",
+  "sourceUrl": "https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/v1.5/cog_globallat_20_lon_70_general-v1.5.2.tif",
+  "catalogUrl": "https://registry.opendata.aws/dataforgood-fb-hrsl/",
+  "populationLicense": "CC BY 4.0",
+  "boundarySource": "https://github.com/datameet/indian_village_boundaries/tree/master/gj",
+  "boundaryLicense": "ODbL-1.0",
+  "boundaryFileSha256": "2a10215b516d3032e76d7bac4156f47954c49e569651376c4a11f42e32fd5a63",
+  "censusMappingSha256": "0cd6702864bb0e35bab1dcf63c51bb6fc82871751a96c2ad1944ee0646c984cd",
+  "cropFile": "data/aji4/population/meta_hrsl_aji4.tif",
+  "cropSha256": "1ed0a70f1f52385cc718da94f3a262f75c3c2d7594ebb2d30190e90b4658a4c9",
+  "resolutionArcseconds": 1,
+  "units": "people per pixel",
+  "method": "Sum native count pixels with centres inside each polygon; exclude nodata; round once to nearest person.",
+  "markerMethod": "Administrative polygon centroid or interior representative point; not surveyed settlement location.",
+  "selectionSource": "https://www.gsdma.org/uploads/Assets/ddmp/ddmpjamnagar201707122017023102058.pdf#page=151",
+  "selectionNote": "Morana, Tarana, Madhapar and Balambha are listed under Aji-4 in Jamnagar DDMP, May 2017.",
+  "gameplayNote": "Discharge thresholds, flood depths, casualties, shelters and evacuation routes are game assumptions, not validated hazard predictions."
+}

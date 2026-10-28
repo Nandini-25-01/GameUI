@@ -1,4 +1,5 @@
 import { DAMS_DATA } from './dam.js';
+import { formatVillagePopulation, populationDescription } from './population.js';
 
 let callbacks = {};
 let selectedPreviewDam = null;
@@ -8,6 +9,38 @@ export function initUI(options) {
 
   renderDamSelectionModal();
   setupSimulationEventListeners();
+
+  const villageList = document.getElementById('villageStatusList');
+  if (villageList && !villageList.dataset.navigationInitialized) {
+    villageList.dataset.navigationInitialized = 'true';
+    villageList.addEventListener('click', event => {
+      const button = event.target.closest('button[data-village-id]');
+      if (button && villageList.contains(button)) callbacks.onVillageSelect?.(button.dataset.villageId);
+    });
+  }
+  const roadsButton = document.getElementById('toggleRoadNetworkBtn');
+  if (roadsButton && !roadsButton.dataset.initialized) {
+    roadsButton.dataset.initialized = 'true';
+    roadsButton.addEventListener('click', () => {
+      const visible = callbacks.onToggleRoads?.(roadsButton.getAttribute('aria-pressed') !== 'true') ?? false;
+      roadsButton.setAttribute('aria-pressed', String(visible));
+      roadsButton.textContent = visible ? 'Hide road network' : 'Show road network';
+    });
+  }
+}
+
+export function setRoadNetworkState(state) {
+  const controls = document.getElementById('roadNetworkControls');
+  const button = document.getElementById('toggleRoadNetworkBtn');
+  const status = document.getElementById('roadNetworkStatus');
+  if (controls) controls.hidden = !(state.available || state.loading || state.error);
+  if (button) {
+    button.disabled = !state.available;
+    button.setAttribute('aria-pressed', String(Boolean(state.visible)));
+    button.textContent = state.visible ? 'Hide road network' : 'Show road network';
+  }
+  if (status) status.textContent = state.error || (state.loading ? 'Loading mapped roads…'
+    : state.available ? `${state.wayCount} road ways · OSM snapshot ${state.snapshot?.slice(0, 10) ?? 'unspecified'}. Flood passability not assessed.` : '');
 }
 
 export function renderDamSelectionModal(filterQuery = '') {
@@ -71,6 +104,7 @@ export function renderDamSelectionModal(filterQuery = '') {
         <div class="dam-specs">
           ${dam.overview?.height ? `<span><b>Height:</b> ${dam.overview.height}</span>` : ''}
           ${dam.overview?.installedCapacity ? `<span><b>Capacity:</b> ${dam.overview.installedCapacity}</span>` : ''}
+          ${dam.parameters ? `<span><b>FRL:</b> ${dam.parameters.verified.fullReservoirLevelM.toFixed(2)} m</span><span><b>Gates:</b> ${dam.parameters.verified.gateCount}</span><span><b>Gross storage:</b> ${dam.parameters.verified.grossStorageMcm} MCM (state report)</span>` : ''}
           ${dam.overview?.catchmentArea ? `<span><b>Catchment:</b> ${dam.overview.catchmentArea}</span>` : ''}
         </div>
       </div>
@@ -414,7 +448,6 @@ function setupSimulationEventListeners() {
   const gateKnob = document.getElementById('gateKnob');
   const gatePercentDisplay = document.getElementById('gatePercentDisplay');
   const gateFlowDisplay = document.getElementById('gateFlowDisplay');
-  const MAX_Q = 8500; // max capacity in m³/s
 
   function updateKnob(percent) {
     const val = Math.max(0, Math.min(100, Math.round(percent)));
@@ -423,11 +456,10 @@ function setupSimulationEventListeners() {
     if (gateKnob) gateKnob.style.transform = `rotate(${deg}deg)`;
     if (gatePercentDisplay) gatePercentDisplay.innerText = `${val}%`;
     
-    // Calculate continuous 0-Q discharge
-    const qValue = Math.round((val / 100) * MAX_Q);
-    if (gateFlowDisplay) gateFlowDisplay.innerText = `${qValue.toLocaleString()} m³/s`;
-    
-    if (callbacks.onGateChange) callbacks.onGateChange(val);
+    const estimatedFlow = callbacks.onGateChange?.(val);
+    if (gateFlowDisplay && Number.isFinite(estimatedFlow)) {
+      gateFlowDisplay.innerText = `~${Math.round(estimatedFlow).toLocaleString()} m³/s`;
+    }
   }
 
   if (gateKnob) {
@@ -644,6 +676,22 @@ function setupSimulationEventListeners() {
 export function updateGameHUD(metrics) {
   if (!metrics) return;
 
+  const parameterNote = document.getElementById('damParameterNote');
+  if (parameterNote) {
+    parameterNote.hidden = !metrics.parameterProfile;
+    if (metrics.parameterProfile && parameterNote.dataset.profile !== metrics.parameterProfile.damId) {
+      const p = metrics.parameterProfile.verified;
+      const sources = metrics.parameterProfile.sources;
+      parameterNote.dataset.profile = metrics.parameterProfile.damId;
+      parameterNote.innerHTML = `<summary>Published dam parameters · model provisional</summary>
+        <p>FRL ${p.fullReservoirLevelM.toFixed(2)} m · spillway crest ${p.spillwayCrestLevelM.toFixed(2)} m · dam top ${p.damTopLevelM.toFixed(2)} m.</p>
+        <p>${p.gateCount} gates, each ${p.gateWidthM} × ${p.gateHeightM.toFixed(2)} m. Design maximum discharge ${p.designSpillwayCapacityM3s.toLocaleString()} m³/s.</p>
+        <p>Gross storage ${p.grossStorageMcm} MCM; live storage ${p.liveStorageMcm} MCM (state report). CWC lists different capacities; owner confirmation pending.</p>
+        <p>Level–storage and gate-discharge curves are pending. The starting condition is a 75% live-storage game scenario; reservoir/gate response remains approximate.</p>
+        <p><a href="${sources.gujaratFlood2022.url}#page=46" target="_blank" rel="noopener noreferrer">Official gate/level table, PDF page 46</a> · <a href="${sources.gujaratStorage2025.url}" target="_blank" rel="noopener noreferrer">State storage report</a> · <a href="/data/aji4/dam_parameters.json" target="_blank" rel="noopener noreferrer">All parameters and source notes</a></p>`;
+    }
+  }
+
   // 1. Kill Count Score
   const killCountEl = document.getElementById('totalKillCount');
   if (killCountEl) {
@@ -673,12 +721,26 @@ export function updateGameHUD(metrics) {
     }
   }
   if (fillPercentText) fillPercentText.innerText = `${metrics.fillPercent}%`;
+  const fillReference = document.getElementById('reservoirFillReference');
+  if (fillReference) fillReference.textContent = metrics.parameterProfile ? 'of gross storage' : '/ 100% Redline';
+  const storageValue = document.getElementById('hudStorageValue');
+  if (storageValue) storageValue.textContent = metrics.parameterProfile
+    ? `${metrics.storageMillionM3} / ${metrics.parameterProfile.verified.grossStorageMcm} MCM · level–storage estimate` : '';
 
   // 3. Inflow vs Outflow
   const inflowEl = document.getElementById('hudInflow');
   const outflowEl = document.getElementById('hudOutflow');
   if (inflowEl) inflowEl.innerText = `${metrics.inflow.toLocaleString()} m³/s`;
   if (outflowEl) outflowEl.innerText = `${metrics.outflow.toLocaleString()} m³/s`;
+  const gatePercentDisplay = document.getElementById('gatePercentDisplay');
+  if (gatePercentDisplay) gatePercentDisplay.textContent = `${metrics.gatePercent}%`;
+  const gateKnob = document.getElementById('gateKnob');
+  if (gateKnob) gateKnob.style.transform = `rotate(${-135 + metrics.gatePercent * 2.7}deg)`;
+  const gateFlowDisplay = document.getElementById('gateFlowDisplay');
+  if (gateFlowDisplay) {
+    gateFlowDisplay.textContent = `~${Math.round(metrics.gateDischargeEstimate ?? metrics.outflow).toLocaleString()} m³/s`;
+    gateFlowDisplay.title = 'Provisional gate-discharge estimate; official rating curve pending';
+  }
 
   // 4. Storm Weather & Timer
   const rainEl = document.getElementById('hudRain');
@@ -705,6 +767,10 @@ export function updateGameHUD(metrics) {
   // 5. Downstream Village Table & Evacuation Status
   const villageList = document.getElementById('villageStatusList');
   const evacBanner = document.getElementById('evacBanner');
+  const populationSourceNote = document.getElementById('populationSourceNote');
+  if (populationSourceNote) {
+    populationSourceNote.hidden = !metrics.villages?.some(v => v.populationIsEstimate);
+  }
 
   const hasFlooding = metrics.villages && metrics.villages.some(v => v.status === 'FLOODED');
   const hasWarning = metrics.villages && metrics.villages.some(v => v.status === 'WARNING');
@@ -723,7 +789,8 @@ export function updateGameHUD(metrics) {
   }
 
   if (villageList && metrics.villages) {
-    villageList.innerHTML = metrics.villages.map(v => {
+    const existingRows = new Map([...villageList.children].map(row => [row.dataset.villageId, row]));
+    metrics.villages.forEach((v, index) => {
       let depthBadgeHtml = '';
       if (v.floodDepth > 0) {
         if (v.floodDepth < 0.5) {
@@ -743,22 +810,33 @@ export function updateGameHUD(metrics) {
         ? `<span style="color: #fde047; font-size: 10px;">⚠️ Route on Alert</span>`
         : `<span style="color: #86efac; font-size: 10px;">✅ Route Clear</span>`;
 
-      return `
-        <div class="village-row ${v.status === 'FLOODED' ? 'row-danger' : v.status === 'WARNING' ? 'row-warning' : 'row-safe'}">
-          <div style="display: flex; flex-direction: column; gap: 2px;">
-            <div class="v-name">
+      const row = existingRows.get(v.id) || document.createElement('button');
+      row.type = 'button';
+      row.dataset.villageId = v.id;
+      row.className = `village-row ${v.status === 'FLOODED' ? 'row-danger' : v.status === 'WARNING' ? 'row-warning' : 'row-safe'}`;
+      row.setAttribute('aria-label', `View ${v.name} on the map`);
+      row.title = `Fly to ${v.name}`;
+      const content = `
+          <span style="display: flex; flex-direction: column; gap: 2px;">
+            <span class="v-name">
               <span>${v.status === 'FLOODED' ? '🚨' : v.status === 'WARNING' ? '⚠️' : '🏡'}</span>
               <span>${v.name}</span>
-            </div>
+            </span>
+            <span style="font-size: 11px; color: #cbd5e1;" title="${populationDescription(v)}">${formatVillagePopulation(v)}</span>
             ${evacRouteText}
-          </div>
-          <div style="text-align: right;">
-            <div class="v-depth">${depthBadgeHtml}</div>
-            <div class="v-kills">${v.casualties > 0 ? `💀 ${v.casualties.toLocaleString()}` : '0 loss'}</div>
-          </div>
-        </div>
+          </span>
+          <span style="text-align: right;">
+            <span class="v-depth" style="display: block;">${depthBadgeHtml}</span>
+            <span class="v-kills" style="display: block;">${v.casualties > 0 ? `💀 ${v.casualties.toLocaleString()}` : '0 loss'}</span>
+          </span>
       `;
-    }).join('');
+      // Preserve the button during live updates so pointer clicks and keyboard
+      // focus keep working while flood metrics change every animation frame.
+      if (row.innerHTML !== content) row.innerHTML = content;
+      if (villageList.children[index] !== row) villageList.insertBefore(row, villageList.children[index] || null);
+      existingRows.delete(v.id);
+    });
+    existingRows.forEach(row => row.remove());
   }
 
   // 6. Game Over Modal Trigger

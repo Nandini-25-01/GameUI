@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "damId": "aji4",
+  "name": "Aji IV",
+  "schemeId": 111,
+  "nationalDamId": "GJ04MH0555",
+  "verified": {
+    "damType": "Composite",
+    "purpose": "Irrigation",
+    "heightAboveLowestFoundationM": 21.9,
+    "damLengthM": 658,
+    "fullReservoirLevelM": 20.4,
+    "spillwayCrestLevelM": 14.3,
+    "damTopLevelM": 24.9,
+    "designMaximumWaterLevelM": 20.4,
+    "spillwayLengthM": 658,
+    "gateCount": 57,
+    "gateWidthM": 9.14,
+    "gateHeightM": 6.1,
+    "designSpillwayCapacityM3s": 18354,
+    "grossStorageMcm": 39.83,
+    "liveStorageMcm": 37.49
+  },
+  "fieldSources": {
+    "damType": "cwcRegister2025",
+    "purpose": "cwcRegister2025",
+    "heightAboveLowestFoundationM": "cwcRegister2025",
+    "damLengthM": "cwcRegister2025",
+    "fullReservoirLevelM": "gujaratFlood2022",
+    "spillwayCrestLevelM": "gujaratFlood2022",
+    "damTopLevelM": "gujaratFlood2022",
+    "designMaximumWaterLevelM": "gujaratFlood2022",
+    "spillwayLengthM": "gujaratFlood2022",
+    "gateCount": "gujaratFlood2022",
+    "gateWidthM": "gujaratFlood2022",
+    "gateHeightM": "gujaratFlood2022",
+    "designSpillwayCapacityM3s": "gujaratFlood2022",
+    "grossStorageMcm": "gujaratStorage2025",
+    "liveStorageMcm": "gujaratStorage2025"
+  },
+  "sources": {
+    "gujaratFlood2022": {
+      "title": "Gujarat Flood Warning Arrangements \u2013 2022 (distmanplanfloodmemo202122.pdf)",
+      "url": "https://guj-nwrws.gujarat.gov.in/downloads/distmanplanfloodmemo202122.pdf",
+      "localFile": "data/aji4/sources/gujarat-flood-memorandum-2021-22.pdf",
+      "pdfPage": 46,
+      "printedPage": 18,
+      "row": "111. Aji-IV",
+      "evidence": "Downloaded PDF; table and headers visually inspected."
+    },
+    "gujaratStorage2025": {
+      "title": "Gujarat WRD reservoir storage report, 21 July 2025",
+      "url": "https://wrd.guj.nic.in/dam/home_pdf.php?dt=MjAyNS0wNy0yMQ%3D%3D",
+      "pdfPage": 17,
+      "row": "193 / scheme 111 / Jamnagar / Jodiya / Aji-IV",
+      "evidence": "Official report text accessed through web extraction; direct file download unavailable.",
+      "note": "DGS = design gross storage; DLS = design live storage. The daily PGS 3.41 is NOT the reservoir capacity or a current starting condition."
+    },
+    "cwcRegister2025": {
+      "title": "CWC National Register of Specified Dams 2025",
+      "url": "https://dharma.cwc.gov.in/dharma/public/uploads/front_upload_file/174860534186541140.pdf",
+      "printedPage": 53,
+      "row": "Gujarat / 9 / GJ04MH0555 / Aji IV",
+      "evidence": "Official register table indexed by web search; direct file download unavailable."
+    }
+  },
+  "capacityDiscrepancy": {
+    "selectedSource": "gujaratStorage2025",
+    "reason": "State WRD operating-report capacity used consistently for this game profile; discrepancy is unresolved.",
+    "stateGrossStorageMcm": 39.83,
+    "stateLiveStorageMcm": 37.49,
+    "cwcGrossStorageMcm": 35.51,
+    "cwcLiveStorageMcm": 34.738,
+    "requiresOwnerConfirmation": true
+  },
+  "pending": {
+    "stageAreaStorageCurve": null,
+    "gateOpeningHeadDischargeTable": null,
+    "minimumDrawdownLevelM": null,
+    "gateOperatingRates": null,
+    "currentRuleCurve": null,
+    "confirmedElevationDatum": null,
+    "canalOutletDischargeModel": null
+  },
+  "simulationAssumptions": {
+    "status": "Provisional reservoir and gate response; not calibrated.",
+    "initialLiveStorageFraction": 0.75,
+    "storageModel": "Linear interpolation between spillway-crest/dead-storage proxy and FRL/gross storage; extrapolated above FRL. No official stage-storage curve obtained.",
+    "deadStorageMcmDerived": 2.34,
+    "headReferenceNote": "Spillway crest is a head reference and provisional storage endpoint, not a verified minimum drawdown level.",
+    "gateModel": "Existing game formula: opening fraction \u00d7 published design capacity \u00d7 square root of relative head; not an official gate rating curve.",
+    "startingConditionsNote": "75% live storage is a chosen game scenario, not a measured reservoir observation.",
+    "maximumDischargeNote": "Design maximum capacity does not establish the discharge at a given gate opening and head."
+  },
+  "elevationNote": "Published levels retained in their source reference; a surveyed vertical datum must be confirmed before integrating terrain/inundation models.",
+  "catchmentNote": "1789.34 km\u00b2 remains the repository GIS catchment area; not newly verified from an official dam record.",
+  "scopeNote": "No new inundation, casualty, flood-passability or evacuation models are introduced by this profile."
+}
