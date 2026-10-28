@@ -14,6 +14,15 @@ function pointInPolygon(point, vs) {
 }
 
 /**
+ * Test whether a geographic point falls inside a loaded catchment polygon.
+ */
+export function isPointInCatchment(catchmentGeometry, longitude, latitude) {
+  const ring = catchmentGeometry?.coordinates;
+  if (!Array.isArray(ring) || ring.length < 3) return false;
+  return pointInPolygon([longitude, latitude], ring);
+}
+
+/**
  * Loads the catchment geojson, extracts its bounding box,
  * and pre-computes thousands of valid spawn points for rainfall
  * strictly inside the actual watershed polygon.

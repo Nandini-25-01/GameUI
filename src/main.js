@@ -1,12 +1,11 @@
+import * as Cesium from 'cesium';
 import { 
   initCesiumScene, 
-  flyToDamCloseUp, 
   flyToGlobalView, 
   setCameraPreset, 
   setActiveDam,
   setupVillageMarkers, 
   updateVillageMarkers, 
-  getViewer,
   setAtmosphericCondition
 } from './scene.js';
 import { Dam3DStructure } from './gates.js';
@@ -15,14 +14,32 @@ import { VolumetricRainSystem } from './weather.js';
 import { loadReservoirLayer, removeReservoirLayer } from './reservoir.js';
 import { loadCatchmentLayer, removeCatchmentLayer, toggleCatchmentVisibility } from './catchment.js';
 import { loadCatchmentGeometry } from './catchmentGeometry.js';
-import { initUI, updateGameHUD, showToast, updateDatePrecipitationBadge, setDateModeState } from './ui.js';
+import {
+  initUI,
+  setLandscapePreviewPlacement,
+  setLandscapePreviewRainPlaced,
+  setLandscapePreviewStatus,
+  updateGameHUD,
+  showToast,
+  setDateModeState
+} from './ui.js';
 import { stormState } from './stormState.js';
 import { LightningSystem } from './lightning.js';
-import { OpeningSequence } from './openingSequence.js';
 import { CloudSystem } from './cloudSystem.js';
 import { WaterFlowEffects } from './waterEffect.js';
 import { precipitationManager } from './precipitationTimeSeries.js';
-import { PrecipitationRadarOverlay } from './precipitationOverlay.js';
+import {
+  initHydroMapPanel,
+  updateHydroMapPanel,
+  setHydroMapDate,
+  setHydroMapRainArea
+} from './hydroMapPanel.js';
+import {
+  destroyPreviewRainMap,
+  initPreviewRainMap,
+  setPreviewRainMapPlacement,
+  setPreviewRainMapSelection
+} from './previewRainMap.js';
 
 let viewer = null;
 let dam3D = null;
@@ -31,13 +48,291 @@ let rainSystem = null;
 let cloudSystem = null;        // CloudSystem — always-on altitude-gated cloud layer
 let lightningSystem = null;   // LightningSystem — persists for the whole session
 let waterFlowEffects = null;  // Dynamic spillway chute, district logging & evacuation routes
-let radarOverlay = null;      // Doppler Precipitation Radar Overlay
 let currentDam = null;        // Active dam definition
 let isDateModeActive = false; // Toggle state for Date Mode (historical CSV vs. random storm)
 let activeDateString = '2024-08-27'; // Default to peak cloudburst
-let stormAtDamActive = false; // Storm effects begin only after the cinematic arrives
+let stormAtDamActive = false; // Storm effects begin only after the run starts
 let lastTimestamp = 0;
 let animationFrameId = null;
+let activeCatchmentGeometry = null;
+let previewRainMarker = null;
+let previewPlacementActive = false;
+let previewLoadVersion = 0;
+let runStormArea = null;
+
+function getStormRadiusKm(dam = currentDam) {
+  const areaKm2 = Math.max(1, Number(dam?.catchmentAreaKm2) || 1);
+  return Math.max(4, Math.min(14, Math.sqrt(areaKm2 / Math.PI) * 0.18));
+}
+
+function chooseRandomRunStormArea(dam = currentDam) {
+  const points = activeCatchmentGeometry?.validSpawnPoints || [];
+  if (!points.length) return null;
+
+  const point = points[Math.floor(Math.random() * points.length)];
+  return {
+    longitude: point.longitude,
+    latitude: point.latitude,
+    radiusKm: getStormRadiusKm(dam)
+  };
+}
+
+function assignRandomRunStormArea(dam = currentDam) {
+  const nextArea = chooseRandomRunStormArea(dam);
+  if (!nextArea || !rainSystem?.setStormLocation(
+    nextArea.longitude,
+    nextArea.latitude,
+    nextArea.radiusKm
+  )) {
+    runStormArea = null;
+    setHydroMapRainArea(null);
+    return null;
+  }
+
+  runStormArea = nextArea;
+  setHydroMapRainArea(runStormArea);
+
+  if (cloudSystem) {
+    cloudSystem.anchorLng = runStormArea.longitude;
+    cloudSystem.anchorLat = runStormArea.latitude;
+  }
+
+  return runStormArea;
+}
+
+function focusRunStormArea(area = runStormArea, notify = true) {
+  if (!viewer || !area) return;
+
+  document.querySelectorAll('.cam-btn').forEach(button => button.classList.remove('active'));
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(
+      area.longitude,
+      area.latitude,
+      Math.min(7800, Math.max(3200, area.radiusKm * 340))
+    ),
+    orientation: {
+      heading: viewer.camera.heading,
+      pitch: Cesium.Math.toRadians(-58),
+      roll: 0
+    },
+    duration: 1.8,
+    easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT
+  });
+
+  if (notify) {
+    showToast('Viewing the active rain cell. Use Gate to return to dam operations.');
+  }
+}
+
+function clearPreviewRainMarker() {
+  if (previewRainMarker && viewer) {
+    viewer.entities.remove(previewRainMarker);
+  }
+  previewRainMarker = null;
+}
+
+function setPreviewRainPlacement(active) {
+  previewPlacementActive = Boolean(active);
+  setPreviewRainMapPlacement(previewPlacementActive);
+}
+
+function placePreviewRain(longitude, latitude) {
+  const radiusKm = getStormRadiusKm();
+
+  if (!rainSystem?.setStormLocation(longitude, latitude, radiusKm)) {
+    setLandscapePreviewStatus('Rain could not be placed at that location. Try another point.', 'error');
+    return;
+  }
+
+  clearPreviewRainMarker();
+  previewRainMarker = viewer.entities.add({
+    name: 'Preview rain area',
+    position: Cesium.Cartesian3.fromDegrees(longitude, latitude),
+    point: {
+      pixelSize: 11,
+      color: Cesium.Color.fromCssColorString('#7dd3fc'),
+      outlineColor: Cesium.Color.WHITE,
+      outlineWidth: 2,
+      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+    },
+    ellipse: {
+      semiMajorAxis: radiusKm * 1000,
+      semiMinorAxis: radiusKm * 1000,
+      material: Cesium.Color.fromCssColorString('#38bdf8').withAlpha(0.12),
+      outline: true,
+      outlineColor: Cesium.Color.fromCssColorString('#7dd3fc').withAlpha(0.85),
+      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+    },
+    label: {
+      text: 'Preview rain',
+      font: '700 12px sans-serif',
+      fillColor: Cesium.Color.WHITE,
+      outlineColor: Cesium.Color.BLACK,
+      outlineWidth: 3,
+      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+      pixelOffset: new Cesium.Cartesian2(0, -14),
+      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+    }
+  });
+
+  setPreviewRainPlacement(false);
+  setPreviewRainMapSelection(longitude, latitude, radiusKm);
+  setLandscapePreviewRainPlaced(longitude, latitude);
+  stormState.set(0.42, 'building');
+  setAtmosphericCondition(0.32);
+  if (cloudSystem) {
+    cloudSystem.anchorLng = longitude;
+    cloudSystem.anchorLat = latitude;
+    cloudSystem.setStormIntensity(0.42);
+  }
+  lightningSystem?.stop();
+  rainSystem.startRainGradually(62, 800);
+
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(longitude, latitude, Math.min(7800, Math.max(3600, radiusKm * 320))),
+    orientation: {
+      heading: viewer.camera.heading,
+      pitch: Cesium.Math.toRadians(-58),
+      roll: 0
+    },
+    duration: 1.8,
+    easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT
+  });
+}
+
+async function prepareDamPreview(dam) {
+  const loadVersion = ++previewLoadVersion;
+  currentDam = dam;
+  setActiveDam(dam);
+  stopSimulationLoop();
+  setPreviewRainPlacement(false);
+  clearPreviewRainMarker();
+  runStormArea = null;
+  stormAtDamActive = false;
+  lightningSystem?.stop();
+  lightningSystem?.unlockAudio();
+  stormState.set(0, 'calm');
+  setAtmosphericCondition(0);
+  cloudSystem?.setStormIntensity(0);
+
+  simulation.reset(dam);
+  updateGameHUD(simulation.getMetrics());
+
+  if (dam3D) dam3D.destroy();
+  if (viewer) {
+    dam3D = new Dam3DStructure(viewer, {
+      longitude: dam.coordinates.longitude,
+      latitude: dam.coordinates.latitude
+    }, dam.name);
+  }
+
+  if (cloudSystem) {
+    cloudSystem.anchorLng = dam.coordinates.longitude;
+    cloudSystem.anchorLat = dam.coordinates.latitude;
+  }
+
+  activeCatchmentGeometry = dam.catchmentGeoJson
+    ? await loadCatchmentGeometry(dam.catchmentGeoJson, 1800)
+    : null;
+  if (loadVersion !== previewLoadVersion) return { canPlaceRain: false };
+
+  if (rainSystem) rainSystem.destroy();
+  rainSystem = viewer ? new VolumetricRainSystem(viewer, {
+    longitude: dam.coordinates.longitude,
+    latitude: dam.coordinates.latitude,
+    elevation: dam.coordinates.height ? dam.coordinates.height * 0.3 : 200.0
+  }, activeCatchmentGeometry) : null;
+  rainSystem?.setIntensity(0);
+
+  const previewMapReady = initPreviewRainMap(dam, activeCatchmentGeometry, {
+    onSelect: ({ longitude, latitude }) => placePreviewRain(longitude, latitude),
+    onInvalid: () => setLandscapePreviewStatus(
+      'That point is outside the catchment. Tap inside the white boundary.',
+      'error'
+    )
+  });
+
+  if (waterFlowEffects) {
+    waterFlowEffects.destroy();
+    waterFlowEffects = null;
+  }
+  setupVillageMarkers([]);
+
+  if (viewer) {
+    removeReservoirLayer(viewer);
+    removeCatchmentLayer(viewer);
+  }
+
+  if (dam.reservoirGeoJson && viewer) {
+    await loadReservoirLayer(viewer, dam.reservoirGeoJson);
+    if (loadVersion !== previewLoadVersion) return { canPlaceRain: false };
+  }
+
+  let catchmentLayer = null;
+  if (dam.catchmentGeoJson && viewer) {
+    catchmentLayer = await loadCatchmentLayer(viewer, dam.catchmentGeoJson);
+    if (loadVersion !== previewLoadVersion) return { canPlaceRain: false };
+    toggleCatchmentVisibility(true);
+    const toggleCatchmentBtn = document.getElementById('toggleCatchmentBtn');
+    if (toggleCatchmentBtn) {
+      toggleCatchmentBtn.textContent = '🏞️ Catchment: ON';
+      toggleCatchmentBtn.classList.remove('off');
+    }
+  }
+
+  await precipitationManager.loadForDam(dam);
+  if (loadVersion !== previewLoadVersion) return { canPlaceRain: false };
+  isDateModeActive = true;
+  setDateModeState(true);
+
+  if (viewer && catchmentLayer) {
+    await viewer.flyTo(catchmentLayer, { duration: 3.0 });
+  } else {
+    setCameraPreset('CATCHMENT_POV', dam);
+  }
+
+  showToast(`Catchment preview ready for ${dam.name}.`);
+  return { canPlaceRain: Boolean(activeCatchmentGeometry && previewMapReady) };
+}
+
+async function startDamRun(dam) {
+  setPreviewRainPlacement(false);
+  destroyPreviewRainMap();
+  clearPreviewRainMarker();
+  rainSystem?.setIntensity(0);
+
+  simulation.reset(dam);
+  updateGameHUD(simulation.getMetrics());
+
+  if (viewer) {
+    try {
+      waterFlowEffects?.destroy();
+      waterFlowEffects = new WaterFlowEffects(viewer);
+      waterFlowEffects.init(simulation.villages);
+    } catch (error) {
+      console.warn('WaterFlowEffects init non-fatal warning:', error);
+    }
+  }
+
+  setupVillageMarkers(simulation.villages);
+  await initHydroMapPanel(dam, {
+    onRainAreaFocus: (area) => focusRunStormArea(area)
+  });
+  const activeStormArea = assignRandomRunStormArea(dam);
+  if (activeStormArea) {
+    focusRunStormArea(activeStormArea, false);
+  } else {
+    setCameraPreset('GATE_FLOW_POV', dam);
+  }
+
+  isDateModeActive = true;
+  setDateModeState(true);
+  stormAtDamActive = true;
+  startSimulationLoop();
+  applyDatePrecipitation(activeDateString);
+  showToast(`Run started at ${dam.name}. Rain is falling in the highlighted storm cell.`);
+}
 
 // Expose lightningSystem on window for easy console testing
 // e.g. window.lightning.triggerManual()
@@ -91,133 +386,13 @@ async function bootstrap() {
 
   // 7. Initialize UI with Game event hooks
   initUI({
-    onSelectDam: async (dam) => {
-      currentDam = dam;
-      setActiveDam(dam);
-      showToast(`🎦 Navigating to ${dam.name}...`);
-      lightningSystem?.unlockAudio();
+    onPreviewDam: prepareDamPreview,
 
-      // Reset and start simulation for the active dam
-      simulation.reset(dam);
-      const stormProfile = simulation.randomizeStorm();
-      updateGameHUD(simulation.getMetrics());
-      showToast(`🌧️ Catchment Basin: ${dam.overview?.catchmentArea || '1500 km²'} (${dam.river} System)`);
-
-      // Prepare the storm, but do not activate lightning during the approach.
-      stormState.set(0.6, 'building');
-      stormAtDamActive = false;
-      lightningSystem?.stop();
-
-      // Dam pin marker
-      if (dam3D) {
-        dam3D.destroy();
-      }
-      if (viewer) {
-        dam3D = new Dam3DStructure(viewer, {
-          longitude: dam.coordinates.longitude,
-          latitude: dam.coordinates.latitude
-        }, dam.name);
-      }
-
-      // Re-anchor cloud puffs on the selected dam
-      if (cloudSystem) {
-        cloudSystem.anchorLng = dam.coordinates.longitude;
-        cloudSystem.anchorLat = dam.coordinates.latitude;
-      }
-
-      // Load Catchment Geometry for Volumetric Rain Emitter if available
-      let catchmentGeom = null;
-      if (dam.catchmentGeoJson) {
-        catchmentGeom = await loadCatchmentGeometry(dam.catchmentGeoJson, 1500);
-      }
-
-      // Reinitialize Volumetric 3D Rain Particle System around selected dam
-      if (rainSystem) {
-        rainSystem.destroy();
-        rainSystem = null;
-      }
-      if (viewer) {
-        rainSystem = new VolumetricRainSystem(viewer, {
-          longitude: dam.coordinates.longitude,
-          latitude: dam.coordinates.latitude,
-          elevation: dam.coordinates.height ? dam.coordinates.height * 0.3 : 200.0
-        }, catchmentGeom);
-      }
-
-      // Initialize WaterFlowEffects for downstream settlements
-      if (viewer) {
-        try {
-          if (waterFlowEffects) waterFlowEffects.destroy();
-          waterFlowEffects = new WaterFlowEffects(viewer);
-          waterFlowEffects.init(simulation.villages);
-        } catch (weErr) {
-          console.warn("WaterFlowEffects init non-fatal warning:", weErr);
-        }
-      }
-
-      // Add clean 3D village markers in downstream valley
-      setupVillageMarkers(simulation.villages);
-
-      // 1. Begin cinematic space-to-dam flight immediately through clouds
-      flyToDamCloseUp(
-        () => {
-          stormAtDamActive = true;
-          startSimulationLoop();
-
-          if (isDateModeActive) {
-            applyDatePrecipitation(activeDateString);
-          } else {
-            stormState.set(0.85, 'peak');
-            lightningSystem?.start();
-            rainSystem?.startRainGradually(simulation.rainIntensity, 1400);
-            lightningSystem?.triggerManual();
-            window.setTimeout(() => {
-              if (lightningSystem?._running) lightningSystem.triggerManual();
-            }, 1800);
-            showToast(`⚡ Monsoon storm in progress! Control spillway gates to prevent dam overflow.`);
-          }
-        },
-        null,
-        dam
-      );
-
-      // 2. Load universal precipitation data for this dam
-      await precipitationManager.loadForDam(dam);
-
-      // 3. Initialize or reposition Doppler Precipitation Radar
-      if (!radarOverlay && viewer) {
-        radarOverlay = new PrecipitationRadarOverlay(viewer, {
-          center: { longitude: dam.coordinates.longitude, latitude: dam.coordinates.latitude },
-          semiMajorAxis: 18000.0,
-          semiMinorAxis: 18000.0
-        });
-      } else if (radarOverlay) {
-        radarOverlay.setCenter(dam.coordinates.longitude, dam.coordinates.latitude);
-      }
-
-      // 4. Automatically provision and enable Date Mode for the user
-      isDateModeActive = true;
-      setDateModeState(true);
-
-      // 5. Load clean reservoir survey polygon if available
-      if (dam.reservoirGeoJson && viewer) {
-        await loadReservoirLayer(viewer, dam.reservoirGeoJson);
-      }
-      
-      // 6. Load catchment boundary and display the highlighted watershed area
-      if (dam.catchmentGeoJson && viewer) {
-        await loadCatchmentLayer(viewer, dam.catchmentGeoJson);
-        toggleCatchmentVisibility(true);
-        const toggleCatchmentBtn = document.getElementById('toggleCatchmentBtn');
-        if (toggleCatchmentBtn) {
-          toggleCatchmentBtn.innerText = '🏞️ Catchment: ON';
-          toggleCatchmentBtn.classList.remove('off');
-        }
-      }
-
-      // 7. Apply initial date precipitation
-      applyDatePrecipitation(activeDateString);
+    onPreviewRainPlacement: (active) => {
+      setPreviewRainPlacement(active);
     },
+
+    onStartRun: startDamRun,
 
     onToggleDateMode: (enabled) => {
       isDateModeActive = enabled;
@@ -228,7 +403,6 @@ async function bootstrap() {
         simulation?.clearHistoricalPrecipitation();
         const stormProfile = simulation?.randomizeStorm();
         if (rainSystem) rainSystem.setIntensity(simulation.rainIntensity);
-        if (radarOverlay) radarOverlay.setIntensity(simulation.rainIntensity);
         stormState.setIntensity(Math.min(1.0, simulation.rainIntensity / 125.0));
         setAtmosphericCondition(Math.min(1.0, simulation.rainIntensity / 125.0));
         updateGameHUD(simulation.getMetrics());
@@ -238,13 +412,6 @@ async function bootstrap() {
 
     onDateSelect: (dateStr) => {
       applyDatePrecipitation(dateStr);
-    },
-
-    onToggleRadar: (enabled) => {
-      if (radarOverlay) {
-        radarOverlay.toggleVisibility(enabled);
-        showToast(enabled ? `📡 Doppler Radar Heatmap Enabled` : `📡 Doppler Radar Hidden`);
-      }
     },
 
     onGateChange: (percent) => {
@@ -281,6 +448,8 @@ async function bootstrap() {
 
     onRestart: () => {
       if (simulation) simulation.reset();
+      const restartedStormArea = assignRandomRunStormArea(currentDam);
+      if (restartedStormArea) focusRunStormArea(restartedStormArea, false);
       
       const executeBtn = document.getElementById('executeBtn');
       if (executeBtn) {
@@ -293,7 +462,6 @@ async function bootstrap() {
         const stormProfile = simulation?.randomizeStorm();
         if (dam3D) dam3D.setGateOpening(simulation.gatePercent);
         if (rainSystem) rainSystem.setIntensity(simulation.rainIntensity);
-        if (radarOverlay) radarOverlay.setIntensity(simulation.rainIntensity);
         if (waterFlowEffects) waterFlowEffects.update(simulation.getMetrics());
         if (stormProfile) {
           updateGameHUD(simulation.getMetrics());
@@ -303,21 +471,43 @@ async function bootstrap() {
     },
 
     onBackToSelection: () => {
+      previewLoadVersion++;
       stopSimulationLoop();
+      setPreviewRainPlacement(false);
+      destroyPreviewRainMap();
+      clearPreviewRainMarker();
       stormAtDamActive = false;
       lightningSystem?.stop();
-      if (radarOverlay) {
-        radarOverlay.toggleVisibility(false);
+      stormState.set(0, 'calm');
+      setAtmosphericCondition(0);
+      cloudSystem?.setStormIntensity(0);
+      activeCatchmentGeometry = null;
+      runStormArea = null;
+      setHydroMapRainArea(null);
+      if (rainSystem) {
+        rainSystem.destroy();
+        rainSystem = null;
+      }
+      if (dam3D) {
+        dam3D.destroy();
+        dam3D = null;
       }
       if (waterFlowEffects) {
         waterFlowEffects.destroy();
         waterFlowEffects = null;
       }
+      setupVillageMarkers([]);
       flyToGlobalView(2.0);
       if (viewer) {
         removeReservoirLayer(viewer);
         removeCatchmentLayer(viewer);
       }
+      const toggleCatchmentBtn = document.getElementById('toggleCatchmentBtn');
+      if (toggleCatchmentBtn) {
+        toggleCatchmentBtn.textContent = '🏞️ Catchment: OFF';
+        toggleCatchmentBtn.classList.add('off');
+      }
+      currentDam = null;
       showToast(`🌐 Back to Dam Selection`);
     }
   });
@@ -335,13 +525,13 @@ function applyDatePrecipitation(dateStr) {
   const inflowM3s = precipitationManager.estimateCatchmentInflowM3s(rainMm);
 
   simulation.setHistoricalPrecipitation(dateStr, rainMm, inflowM3s, peakMmHr);
+  setHydroMapDate(dateStr, rainMm, {
+    intensityMmHr: peakMmHr,
+    records: precipitationManager.records
+  });
 
   if (rainSystem) {
     rainSystem.setIntensity(peakMmHr);
-  }
-
-  if (radarOverlay) {
-    radarOverlay.setIntensity(peakMmHr);
   }
 
   // Visual atmosphere & storm scaling
@@ -378,7 +568,6 @@ function applyDatePrecipitation(dateStr) {
     }
   }
 
-  updateDatePrecipitationBadge(dateStr, rainMm, peakMmHr, inflowM3s);
   updateGameHUD(simulation.getMetrics());
 
   if (peakMmHr === 0) {
@@ -418,12 +607,9 @@ function startSimulationLoop() {
         lightningSystem.start();
       }
 
-      // 3. Update Volumetric 3D Rain Particle Intensity & Doppler Radar
+      // 3. Update volumetric 3D rain intensity. Radar colors stay in the side panel.
       if (rainSystem) {
         rainSystem.setIntensity(metrics.rainIntensity);
-      }
-      if (radarOverlay) {
-        radarOverlay.setIntensity(metrics.rainIntensity);
       }
 
       // 4. Update 3D village casualty markers
@@ -436,6 +622,9 @@ function startSimulationLoop() {
 
       // 6. Update Game Control Deck HUD
       updateGameHUD(metrics);
+
+      // 7. Update 2D Hydro Precipitation & Flow Map
+      updateHydroMapPanel(metrics);
     }
 
     animationFrameId = requestAnimationFrame(tick);

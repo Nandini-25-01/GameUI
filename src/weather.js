@@ -1,4 +1,5 @@
 import * as Cesium from 'cesium';
+import { isPointInCatchment } from './catchmentGeometry.js';
 
 class CatchmentEmitter {
   constructor(viewer, catchmentGeometry, anchorLocation, initialModelMatrix) {
@@ -15,6 +16,8 @@ class CatchmentEmitter {
   }
 
   initStormCells() {
+    this.stormCenters = [];
+    this.visiblePoints = [];
     if (!this.catchmentGeometry || !this.catchmentGeometry.validSpawnPoints || this.catchmentGeometry.validSpawnPoints.length === 0) return;
     
     // Pick 2-3 random points inside the catchment to act as localized "Storm Centers"
@@ -33,6 +36,45 @@ class CatchmentEmitter {
        }
        return false;
     });
+  }
+
+  setStormCenter(longitude, latitude, radiusKm = 18) {
+    const points = this.catchmentGeometry?.validSpawnPoints || [];
+    if (!points.length) return false;
+
+    this.stormCenters = [{ longitude, latitude }];
+    const latScale = 111.32;
+    const lonScale = Math.max(1, latScale * Math.cos(latitude * Math.PI / 180));
+    const radiusSquared = radiusKm * radiusKm;
+
+    this.visiblePoints = points.filter((point) => {
+      const eastKm = (point.longitude - longitude) * lonScale;
+      const northKm = (point.latitude - latitude) * latScale;
+      return eastKm * eastKm + northKm * northKm <= radiusSquared;
+    });
+
+    // Fill sparse sampled basins with extra points inside the chosen circle.
+    // Every generated point is checked against the real catchment polygon, so
+    // preview rain never spreads to the rest of the basin as a fallback.
+    let attempts = 0;
+    while (this.visiblePoints.length < 120 && attempts < 1400) {
+      const angle = Math.random() * Math.PI * 2;
+      const distanceKm = Math.sqrt(Math.random()) * radiusKm;
+      const candidate = {
+        longitude: longitude + Math.cos(angle) * distanceKm / lonScale,
+        latitude: latitude + Math.sin(angle) * distanceKm / latScale
+      };
+      if (isPointInCatchment(this.catchmentGeometry, candidate.longitude, candidate.latitude)) {
+        this.visiblePoints.push(candidate);
+      }
+      attempts++;
+    }
+
+    if (this.visiblePoints.length === 0 && isPointInCatchment(this.catchmentGeometry, longitude, latitude)) {
+      this.visiblePoints.push({ longitude, latitude });
+    }
+
+    return this.visiblePoints.length > 0;
   }
   
   updateAnchor(anchorLocation, modelMatrix) {
@@ -80,6 +122,7 @@ export class VolumetricRainSystem {
       latitude: 22.7155,
       elevation: 200.0
     };
+    this.defaultAnchor = { ...this.anchor };
     this.catchmentGeometry = catchmentGeometry;
 
     this.particleSystem = null;
@@ -94,6 +137,7 @@ export class VolumetricRainSystem {
     this._rainDrops = [];
     this._rainOverlayFrame = null;
     this._screenRainIntensity = 0;
+    this._localizedStorm = null;
     this._gustEndsAt = 0;
     this._nextGustAt = 0;
     this._gustStrength = 0;
@@ -193,6 +237,31 @@ export class VolumetricRainSystem {
     
     if (this.emitter instanceof CatchmentEmitter) {
       this.emitter.updateAnchor({longitude, latitude, elevation}, modelMatrix);
+    }
+  }
+
+  /**
+   * Move the rain emitter to a user-selected catchment area.
+   */
+  setStormLocation(longitude, latitude, radiusKm = 18) {
+    if (!this.particleSystem) return false;
+    this.updateAnchor(longitude, latitude, this.defaultAnchor.elevation);
+    if (this.emitter instanceof CatchmentEmitter) {
+      const placed = this.emitter.setStormCenter(longitude, latitude, radiusKm);
+      this._localizedStorm = placed ? { longitude, latitude, radiusKm } : null;
+      return placed;
+    }
+    this._localizedStorm = { longitude, latitude, radiusKm };
+    return true;
+  }
+
+  /** Restore the normal simulation emitter after an interactive preview. */
+  resetStormLocation() {
+    this._localizedStorm = null;
+    const { longitude, latitude, elevation } = this.defaultAnchor;
+    this.updateAnchor(longitude, latitude, elevation);
+    if (this.emitter instanceof CatchmentEmitter) {
+      this.emitter.initStormCells();
     }
   }
 
@@ -343,9 +412,23 @@ export class VolumetricRainSystem {
   }
 
   _isCameraNearDam() {
-    const altitude = this.viewer?.camera?.positionCartographic?.height;
+    const cameraPosition = this.viewer?.camera?.positionCartographic;
+    const altitude = cameraPosition?.height;
     // At 9 km the weather should be out of view; dam and valley views remain rainy.
-    return Number.isFinite(altitude) && altitude < 9_000;
+    if (!Number.isFinite(altitude) || altitude >= 9_000) return false;
+
+    if (this._localizedStorm && cameraPosition) {
+      const cameraLongitude = Cesium.Math.toDegrees(cameraPosition.longitude);
+      const cameraLatitude = Cesium.Math.toDegrees(cameraPosition.latitude);
+      const latitudeKm = (cameraLatitude - this._localizedStorm.latitude) * 111.32;
+      const longitudeKm = (cameraLongitude - this._localizedStorm.longitude)
+        * 111.32
+        * Math.cos(this._localizedStorm.latitude * Math.PI / 180);
+      const distanceKm = Math.hypot(longitudeKm, latitudeKm);
+      return distanceKm <= this._localizedStorm.radiusKm * 1.35;
+    }
+
+    return true;
   }
 
   _getDynamicRainIntensity(now) {

@@ -271,6 +271,278 @@
       color: #64748b;
     }
 
+    /* Pre-run landscape preview */
+    .landscape-preview {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      z-index: 800;
+      width: min(760px, calc(100vw - 32px));
+      transform: translateX(-50%);
+      background: linear-gradient(145deg, rgba(8, 15, 28, 0.94), rgba(15, 23, 42, 0.90));
+      border: 1px solid rgba(125, 211, 252, 0.28);
+      border-radius: 14px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.52), 0 0 28px rgba(56, 189, 248, 0.10);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      padding: 16px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px;
+      align-items: end;
+      transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
+    }
+
+    .landscape-preview.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translate(-50%, 10px);
+    }
+
+    .preview-side-map {
+      background: linear-gradient(145deg, rgba(8, 15, 28, 0.95), rgba(15, 23, 42, 0.92));
+      border: 1px solid rgba(125, 211, 252, 0.28);
+      border-radius: 14px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.48);
+      padding: 12px;
+      position: fixed;
+      right: 24px;
+      top: 24px;
+      width: min(310px, calc(100vw - 32px));
+      z-index: 790;
+      transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
+    }
+
+    .preview-side-map.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(10px);
+      visibility: hidden;
+    }
+
+    .preview-side-map.placing {
+      border-color: rgba(125, 211, 252, 0.78);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.48), 0 0 24px rgba(56, 189, 248, 0.18);
+    }
+
+    .preview-map-header {
+      align-items: flex-start;
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 9px;
+    }
+
+    .preview-map-title {
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .preview-map-subtitle {
+      color: #94a3b8;
+      font-size: 9px;
+      line-height: 1.35;
+      margin-top: 2px;
+    }
+
+    .preview-map-badge {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 999px;
+      color: #7dd3fc;
+      font-size: 8px;
+      font-weight: 800;
+      padding: 4px 7px;
+      text-transform: uppercase;
+    }
+
+    #previewRainMapCanvas {
+      background: #07101c;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 9px;
+      display: block;
+      height: auto;
+      width: 100%;
+    }
+
+    .preview-side-map.placing #previewRainMapCanvas {
+      cursor: crosshair;
+    }
+
+    .preview-map-footer {
+      align-items: center;
+      color: #94a3b8;
+      display: flex;
+      font-size: 9px;
+      gap: 8px;
+      justify-content: space-between;
+      line-height: 1.3;
+      margin-top: 8px;
+    }
+
+    .preview-map-key {
+      align-items: center;
+      display: flex;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .preview-map-key-dot {
+      background: rgba(56, 189, 248, 0.5);
+      border: 1px dashed #7dd3fc;
+      border-radius: 50%;
+      height: 9px;
+      width: 9px;
+    }
+
+    .preview-eyebrow {
+      color: #7dd3fc;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+    }
+
+    .preview-title {
+      color: #fff;
+      font-size: 18px;
+      line-height: 1.2;
+      margin-top: 3px;
+    }
+
+    .preview-meta {
+      color: #94a3b8;
+      font-size: 11px;
+      margin-top: 4px;
+    }
+
+    .preview-status {
+      align-items: center;
+      color: #cbd5e1;
+      display: flex;
+      font-size: 11px;
+      gap: 7px;
+      line-height: 1.35;
+      margin-top: 10px;
+    }
+
+    .preview-status-dot {
+      background: #38bdf8;
+      border-radius: 50%;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+      flex: 0 0 auto;
+      height: 7px;
+      width: 7px;
+    }
+
+    .preview-actions {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .preview-btn {
+      appearance: none;
+      background: rgba(148, 163, 184, 0.10);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 8px;
+      color: #e2e8f0;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      min-height: 38px;
+      padding: 0 13px;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .preview-btn:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.13);
+      border-color: rgba(56, 189, 248, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .preview-btn:focus-visible {
+      outline: 2px solid #7dd3fc;
+      outline-offset: 2px;
+    }
+
+    .preview-btn:disabled {
+      cursor: wait;
+      opacity: 0.48;
+    }
+
+    .preview-btn.rain {
+      background: rgba(14, 165, 233, 0.16);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #bae6fd;
+    }
+
+    .preview-btn.rain.active {
+      background: #0ea5e9;
+      color: #06111d;
+    }
+
+    .preview-btn.start {
+      background: #f8fafc;
+      border-color: #fff;
+      color: #0f172a;
+    }
+
+    .rain-placement-hint {
+      background: rgba(8, 15, 28, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 999px;
+      color: #e0f2fe;
+      font-size: 12px;
+      font-weight: 700;
+      left: 50%;
+      padding: 9px 15px;
+      pointer-events: none;
+      position: fixed;
+      top: 22px;
+      transform: translateX(-50%);
+      z-index: 850;
+    }
+
+    .rain-placement-hint.hidden {
+      display: none;
+    }
+
+    @media (max-width: 720px) {
+      .landscape-preview {
+        bottom: 12px;
+        grid-template-columns: 1fr;
+      }
+
+      .preview-actions {
+        justify-content: stretch;
+      }
+
+      .preview-btn {
+        flex: 1 1 auto;
+      }
+
+      .preview-side-map {
+        left: 50%;
+        right: auto;
+        top: 16px;
+        transform: translateX(-50%);
+        width: min(290px, calc(100vw - 32px));
+      }
+
+      .preview-side-map.hidden {
+        transform: translate(-50%, -10px);
+      }
+
+      .rain-placement-hint {
+        display: none;
+      }
+    }
+
     /* GEE Precipitation Pipeline Overlay */
     .pipeline-overlay {
       position: fixed;
@@ -486,7 +758,8 @@
       z-index: 500;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
+      gap: 8px;
       padding: 18px;
       transition: opacity 0.3s ease;
     }
@@ -497,6 +770,7 @@
     }
 
     .deck-top-bar {
+      flex: 0 0 auto;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -573,8 +847,12 @@
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
+      flex: 0 1 auto;
+      margin-top: auto;
+      min-height: 0;
       width: 100%;
       pointer-events: none;
+      gap: 10px;
     }
 
     .deck-left-panel {
@@ -800,7 +1078,337 @@
       transition: width 0.2s ease, background 0.3s ease;
     }
 
-    /* Right Panel: Downstream Village Status */
+    /* ── Right-Side Master Column (Houses both Map and Settlements docked on the side) ── */
+    .deck-right-column {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: clamp(350px, 29vw, 420px);
+      max-height: calc(100vh - 120px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.3) transparent;
+      padding: 0 4px 4px 0;
+    }
+
+    .deck-right-column::-webkit-scrollbar {
+      width: 5px;
+    }
+    .deck-right-column::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.3);
+      border-radius: 4px;
+    }
+
+    /* Tab switcher for right side view modes */
+    .deck-side-tabs {
+      display: flex;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 4px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    .side-tab-btn {
+      flex: 1;
+      padding: 5px 8px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .side-tab-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .side-tab-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      color: var(--primary);
+      border-color: rgba(56, 189, 248, 0.45);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
+    }
+
+    /* Hydro Precipitation & Flow Map Card on the Side */
+    .hydro-map-card {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+      transition: opacity 0.2s ease, max-height 0.3s ease;
+    }
+
+    .hydro-map-card.collapsed, .deck-right-panel.collapsed {
+      display: none !important;
+    }
+
+    .hydro-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .hydro-panel-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hydro-panel-sub {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    .hydro-eyebrow {
+      color: #7dd3fc;
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      margin-bottom: 3px;
+      text-transform: uppercase;
+    }
+
+    .hydro-observation-strip {
+      align-items: center;
+      background: rgba(2, 6, 23, 0.62);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 7px;
+      color: var(--text-muted);
+      display: flex;
+      font-size: 9px;
+      gap: 6px;
+      justify-content: space-between;
+      padding: 5px 7px;
+    }
+
+    .hydro-observation-strip b {
+      color: #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 700;
+    }
+
+    .hydro-source-pill {
+      align-items: center;
+      display: inline-flex;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .hydro-source-dot {
+      background: #22d3ee;
+      border-radius: 50%;
+      box-shadow: 0 0 7px rgba(34, 211, 238, 0.7);
+      height: 5px;
+      width: 5px;
+    }
+
+    .storm-badge-live {
+      font-size: 10px;
+      font-weight: 700;
+      color: #f87171;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      padding: 2px 7px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      animation: pulseAlert 1.2s infinite alternate;
+    }
+
+    .storm-badge-live.heavy {
+      color: #fb923c;
+      background: rgba(249, 115, 22, 0.16);
+      border-color: rgba(249, 115, 22, 0.4);
+      animation: none;
+    }
+
+    .storm-badge-live.dry {
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12);
+      border-color: rgba(56, 189, 248, 0.3);
+      animation: none;
+    }
+
+    #hydroMapCanvas {
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #030712;
+      box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.6);
+    }
+
+    .hydro-map-figure {
+      margin: 0;
+      position: relative;
+    }
+
+    .hydro-map-caption {
+      bottom: 7px;
+      color: rgba(226, 232, 240, 0.74);
+      font-size: 8px;
+      left: 8px;
+      letter-spacing: 0.25px;
+      pointer-events: none;
+      position: absolute;
+      text-shadow: 0 1px 4px #020617;
+      text-transform: uppercase;
+    }
+
+    .hydro-kpi-grid {
+      display: grid;
+      gap: 6px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .hydro-kpi {
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.88), rgba(2, 6, 23, 0.72));
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 7px;
+      min-width: 0;
+      padding: 7px 6px;
+    }
+
+    .hydro-kpi-label {
+      color: var(--text-muted);
+      display: block;
+      font-size: 7.5px;
+      letter-spacing: 0.45px;
+      line-height: 1.25;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .hydro-kpi-value {
+      color: #f8fafc;
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 800;
+      margin-top: 3px;
+      white-space: nowrap;
+    }
+
+    .hydro-kpi-value.cyan { color: #67e8f9; }
+    .hydro-kpi-value.blue { color: #7dd3fc; }
+    .hydro-kpi-value.amber { color: #fbbf24; }
+
+    .hydro-section-heading {
+      align-items: center;
+      color: var(--text-muted);
+      display: flex;
+      font-size: 8.5px;
+      font-weight: 800;
+      justify-content: space-between;
+      letter-spacing: 0.55px;
+      margin-bottom: 5px;
+      text-transform: uppercase;
+    }
+
+    .hydro-section-heading span:last-child {
+      color: #64748b;
+      font-size: 8px;
+      font-weight: 600;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+
+    .hydro-trend-card {
+      background: rgba(2, 6, 23, 0.5);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 8px;
+      padding: 7px 8px 6px;
+    }
+
+    .hydro-trend-bars {
+      align-items: end;
+      display: grid;
+      gap: 5px;
+      grid-template-columns: repeat(7, 1fr);
+      height: 58px;
+    }
+
+    .hydro-trend-day {
+      align-items: center;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      height: 100%;
+      justify-content: flex-end;
+      min-width: 0;
+    }
+
+    .hydro-trend-amount {
+      color: #94a3b8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 7px;
+      line-height: 1;
+    }
+
+    .hydro-trend-column {
+      background: linear-gradient(180deg, #38bdf8, #0369a1);
+      border-radius: 3px 3px 1px 1px;
+      box-shadow: 0 0 7px rgba(56, 189, 248, 0.18);
+      min-height: 2px;
+      width: min(18px, 65%);
+    }
+
+    .hydro-trend-day.selected .hydro-trend-column {
+      background: linear-gradient(180deg, #fbbf24, #f97316);
+      box-shadow: 0 0 8px rgba(249, 115, 22, 0.45);
+    }
+
+    .hydro-trend-day.selected .hydro-trend-label,
+    .hydro-trend-day.selected .hydro-trend-amount {
+      color: #fcd34d;
+      font-weight: 800;
+    }
+
+    .hydro-trend-label {
+      color: #64748b;
+      font-size: 7px;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 1180px) {
+      .deck-left-panel { width: 340px; }
+      .deck-right-column { width: 350px; }
+    }
+
+    /* Right Panel: Downstream Village Status (contained in deck-right-column) */
     .deck-right-panel {
       pointer-events: auto;
       background: var(--panel-bg);
@@ -808,8 +1416,8 @@
       -webkit-backdrop-filter: blur(14px);
       border: 1px solid var(--panel-border);
       border-radius: 14px;
-      padding: 16px 18px;
-      width: 320px;
+      padding: 14px 16px;
+      width: 100%;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -925,51 +1533,6 @@
       border-left: 3px solid var(--primary);
     }
 
-    /* Water Depth Legend */
-    .depth-legend-box {
-      background: rgba(0, 0, 0, 0.3);
-      border: 1px solid var(--panel-border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      margin-top: 4px;
-    }
-
-    .depth-legend-header {
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      display: flex;
-      justify-content: space-between;
-    }
-
-    .depth-gradient-bar {
-      height: 8px;
-      border-radius: 4px;
-      background: linear-gradient(90deg, #10b981 0%, #06b6d4 30%, #2563eb 65%, #1e1b4b 90%, #ef4444 100%);
-      width: 100%;
-    }
-
-    .depth-tiers-row {
-      display: flex;
-      justify-content: space-between;
-      font-size: 9px;
-      color: var(--text-muted);
-    }
-
-    .depth-tier-chip {
-      display: flex;
-      align-items: center;
-      gap: 3px;
-    }
-
-    .dot-cyan { color: #06b6d4; }
-    .dot-blue { color: #2563eb; }
-    .dot-crimson { color: #ef4444; }
-
     /* Evacuation Status Banner */
     .evac-banner {
       display: flex;
@@ -1018,6 +1581,7 @@
 
     /* Historical Date Precipitation Control Deck */
     .date-control-deck {
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1027,7 +1591,7 @@
       box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
       border-radius: 8px;
       padding: 8px 14px;
-      margin-top: 8px;
+      margin-top: 0;
       pointer-events: auto;
       transition: all 0.25s ease;
       backdrop-filter: blur(8px);
@@ -1082,20 +1646,6 @@
       border-color: #38bdf8;
       color: #38bdf8;
       box-shadow: 0 0 8px rgba(56, 189, 248, 0.3);
-    }
-
-    .precip-badge {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      font-weight: 600;
-      color: #38bdf8;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 6px;
-      padding: 4px 10px;
-      white-space: nowrap;
     }
 
     /* Game Over Modal */
@@ -1294,6 +1844,39 @@
     </div>
   </div>
 
+  <!-- Interactive landscape preview shown after a dam is selected -->
+  <section class="landscape-preview hidden" id="landscapePreview" aria-labelledby="previewDamName" aria-live="polite">
+    <div>
+      <div class="preview-eyebrow">Landscape preview</div>
+      <h2 class="preview-title" id="previewDamName">Selected dam</h2>
+      <div class="preview-meta" id="previewDamMeta">Loading catchment and terrain…</div>
+      <div class="preview-status">
+        <span class="preview-status-dot" aria-hidden="true"></span>
+        <span id="previewStatusText">Preparing the landscape…</span>
+      </div>
+    </div>
+    <div class="preview-actions">
+      <button class="preview-btn" id="previewChangeDamBtn" type="button">Choose another</button>
+      <button class="preview-btn rain" id="previewRainBtn" type="button" disabled>Make it rain</button>
+      <button class="preview-btn start" id="previewStartBtn" type="button" disabled>Start run</button>
+    </div>
+  </section>
+  <aside class="preview-side-map hidden" id="previewSideMap" aria-labelledby="previewMapTitle">
+    <div class="preview-map-header">
+      <div>
+        <div class="preview-map-title" id="previewMapTitle">Choose rain area</div>
+        <div class="preview-map-subtitle" id="previewMapInstruction">Loading catchment map…</div>
+      </div>
+      <span class="preview-map-badge">Preview</span>
+    </div>
+    <canvas id="previewRainMapCanvas" width="600" height="720" tabindex="0" role="img" aria-label="Interactive catchment map for choosing a local preview rain area"></canvas>
+    <div class="preview-map-footer">
+      <span id="previewMapFootnote">Tap only inside the watershed boundary.</span>
+      <span class="preview-map-key"><span class="preview-map-key-dot" aria-hidden="true"></span>Rain area</span>
+    </div>
+  </aside>
+  <div class="rain-placement-hint hidden" id="rainPlacementHint">Tap the side map inside the highlighted catchment.</div>
+
   <!-- In-Game Control Deck -->
   <div class="game-deck hidden" id="gameControlDeck">
     <!-- Top Bar -->
@@ -1314,7 +1897,6 @@
           <span>🌧️ Rain:</span> <b id="hudRain">65 mm/h</b>
         </div>
         <button class="radar-btn off" id="toggleDateModeBtn" title="Switch between default storm and historical date precipitation">📅 Date: OFF</button>
-        <button class="radar-btn off" id="toggleRadarBtn" title="Toggle Catchment Doppler Radar Heatmap">📡 Radar: OFF</button>
         <button class="radar-btn off" id="toggleCatchmentBtn" title="Toggle Catchment Boundary">🏞️ Catchment: OFF</button>
       </div>
 
@@ -1339,15 +1921,9 @@
       </div>
 
       <div class="date-chip-group" id="dateChipGroup">
-        <button class="date-chip active" data-date="2024-08-27">🚨 Peak Cloudburst (155.9 mm)</button>
-        <button class="date-chip" data-date="2024-08-26">🌧️ Heavy Storm (132.5 mm)</button>
-        <button class="date-chip" data-date="2024-07-16">🌦️ Moderate Monsoon (61.4 mm)</button>
-        <button class="date-chip" data-date="2024-04-13">💧 Trace Drizzle (0.1 mm)</button>
-        <button class="date-chip" data-date="2024-04-01">☀️ Dry / Clear (0.0 mm)</button>
-      </div>
-
-      <div class="precip-badge" id="datePrecipBadge">
-        <span>🌧️ <b>155.9 mm/day</b> (~95 mm/h peak) • 🌊 Inflow: <b>2,760 m³/s</b></span>
+        <button class="date-chip active" data-date="2024-08-27">Peak · 155.9 mm</button>
+        <button class="date-chip" data-date="2024-07-16">Moderate · 61.4 mm</button>
+        <button class="date-chip" data-date="2024-04-01">Dry · 0 mm</button>
       </div>
     </div>
 
@@ -1357,10 +1933,7 @@
       <div class="deck-left-panel">
         <!-- Kill Count Score -->
         <div class="score-card">
-          <div>
-            <div class="score-label">Score (Downstream Casualties)</div>
-            <div style="font-size: 11px; color: var(--text-muted);">Goal: Zero casualties through early flood gate dispatch</div>
-          </div>
+          <div class="score-label">Downstream Casualties</div>
           <div class="score-value" id="totalKillCount">0</div>
         </div>
 
@@ -1411,52 +1984,98 @@
           </div>
         </div>
 
-        <!-- Water Depth Gradient Legend -->
-        <div class="depth-legend-box">
-          <div class="depth-legend-header">
-            <span>Water Depth Gradient</span>
-            <span style="color: var(--primary);">Flood Tiers</span>
-          </div>
-          <div class="depth-gradient-bar"></div>
-          <div class="depth-tiers-row">
-            <span class="depth-tier-chip"><b class="dot-cyan">●</b> &lt;0.5m (Shallow)</span>
-            <span class="depth-tier-chip"><b class="dot-blue">●</b> 0.5-1.5m (Moderate)</span>
-            <span class="depth-tier-chip"><b class="dot-crimson">●</b> &gt;1.5m (Critical)</span>
-          </div>
-        </div>
-
         <!-- Camera Vantage POVs -->
         <div>
           <div class="pov-title">
-            <span>Camera Vantage Point (POV)</span>
-            <span style="font-size: 10px; color: var(--text-muted);">Click to switch view</span>
+            <span>Camera View</span>
           </div>
           <div class="camera-bar-grid">
-            <button class="cam-btn btn-pov active" data-view="GATE_FLOW_POV">🚪 Gate Flow POV</button>
-            <button class="cam-btn btn-pov" data-view="DISTRICT_POV">🏘️ District POV</button>
-            <button class="cam-btn btn-pov" data-view="CATCHMENT_POV">🏔️ Catchment Basin</button>
-            <button class="cam-btn btn-pov" data-view="EAGLE_EYE_VILLAGES">🦅 Eagle Eye (Villages)</button>
-            <button class="cam-btn" data-view="UPSTREAM_RESERVOIR">🌊 Reservoir Lake</button>
-            <button class="cam-btn" data-view="OVERVIEW">🛰️ Satellite View</button>
+            <button class="cam-btn btn-pov active" data-view="GATE_FLOW_POV">Gate</button>
+            <button class="cam-btn btn-pov" data-view="DISTRICT_POV">Downstream</button>
+            <button class="cam-btn btn-pov" data-view="CATCHMENT_POV">Catchment</button>
+            <button class="cam-btn" data-view="OVERVIEW">Overview</button>
           </div>
         </div>
       </div>
 
-      <!-- Right Panel: Downstream Village Status & Evacuation Routes -->
-      <div class="deck-right-panel">
-        <div class="right-panel-title">
-          <span>Downstream Settlements</span>
-          <span style="font-size: 10px; color: var(--text-muted);" id="riverBasinSub">Aji River Basin</span>
+      <!-- Right Column: Docked on the side with catchment rainfall & downstream settlements -->
+      <div class="deck-right-column">
+        <!-- View Switcher Tabs -->
+        <div class="deck-side-tabs" role="tablist" aria-label="Right panel view">
+          <button class="side-tab-btn active" id="tabShowMap" data-view="map" role="tab" aria-selected="true" aria-controls="hydroMapCard">Rainfall</button>
+          <button class="side-tab-btn" id="tabShowVillages" data-view="villages" role="tab" aria-selected="false" aria-controls="settlementsCard">Settlements</button>
         </div>
 
-        <!-- Evacuation Route Status Banner -->
-        <div class="evac-banner" id="evacBanner">
-          <span>🛡️ Evacuation Routes Ready</span>
-          <span style="font-size: 10px; font-weight: 700;">4 Safe Shelters</span>
-        </div>
+        <!-- Side Panel 1: Localized precipitation map -->
+        <section class="deck-side-panel hydro-map-card" id="hydroMapCard" role="tabpanel" aria-labelledby="tabShowMap hydroPanelHeading">
+          <div class="hydro-panel-header">
+            <div>
+              <div class="hydro-eyebrow">Basin intelligence</div>
+              <div class="hydro-panel-title" id="hydroPanelHeading">
+                <span>Precipitation</span>
+              </div>
+              <div class="hydro-panel-sub" id="hydroMapSub">Simulated storm location</div>
+            </div>
+            <div style="text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
+              <div class="hydro-panel-sub" id="hydroMapTitle" style="color:#38bdf8; font-weight:700;">—</div>
+              <div class="storm-badge-live dry" id="hydroMapStormBadge">Dry · 0 mm/h</div>
+            </div>
+          </div>
 
-        <div class="village-list" id="villageStatusList">
-          <!-- Populated by src/ui.js with live depth, casualty count, and shelter evacuation routes -->
+          <div class="hydro-observation-strip">
+            <span class="hydro-source-pill"><span class="hydro-source-dot"></span><span id="hydroDataMode">Historical observation</span></span>
+            <span>Valid <b id="hydroLiveTime">—</b></span>
+          </div>
+
+          <!-- Main canvas - 2D catchment map -->
+          <figure class="hydro-map-figure">
+            <canvas id="hydroMapCanvas" width="720" height="920" role="img" aria-label="Localized precipitation heatmap and dam location"></canvas>
+            <figcaption class="hydro-map-caption" id="hydroMapCaption">Random storm cell</figcaption>
+          </figure>
+
+          <!-- Current event summary -->
+          <div class="hydro-kpi-grid" aria-label="Precipitation summary">
+            <div class="hydro-kpi">
+              <span class="hydro-kpi-label">24 h total</span>
+              <span class="hydro-kpi-value cyan" id="hydro24hTotal">0.0 mm</span>
+            </div>
+            <div class="hydro-kpi">
+              <span class="hydro-kpi-label">Peak intensity</span>
+              <span class="hydro-kpi-value amber" id="hydroPeakIntensity">0 mm/h</span>
+            </div>
+            <div class="hydro-kpi">
+              <span class="hydro-kpi-label">3-day antecedent</span>
+              <span class="hydro-kpi-value blue" id="hydroAntecedentRain">0.0 mm</span>
+            </div>
+          </div>
+
+          <!-- Seven-day context -->
+          <div class="hydro-trend-card">
+            <div class="hydro-section-heading">
+              <span>7-day rainfall context</span>
+              <span id="hydroTrendRange">Selected day ±3</span>
+            </div>
+            <div class="hydro-trend-bars" id="hydroTrendBars" role="img" aria-label="Seven-day daily precipitation bar chart"></div>
+          </div>
+
+        </section>
+
+        <!-- Side Panel 2: Downstream Village Status & Evacuation Routes -->
+        <div class="deck-right-panel collapsed" id="settlementsCard" role="tabpanel" aria-labelledby="tabShowVillages">
+          <div class="right-panel-title">
+            <span>Downstream Settlements</span>
+            <span style="font-size: 10px; color: var(--text-muted);" id="riverBasinSub">Aji River Basin</span>
+          </div>
+
+          <!-- Evacuation Route Status Banner -->
+          <div class="evac-banner" id="evacBanner">
+            <span>🛡️ Evacuation Routes Ready</span>
+            <span style="font-size: 10px; font-weight: 700;">4 Safe Shelters</span>
+          </div>
+
+          <div class="village-list" id="villageStatusList">
+            <!-- Populated by src/ui.js with live depth, casualty count, and shelter evacuation routes -->
+          </div>
         </div>
       </div>
     </div>

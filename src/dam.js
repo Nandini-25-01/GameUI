@@ -28,6 +28,7 @@ export const DAMS_DATA = [
     catchmentAreaKm2: 1789.34,
     precipitationCsv: "/data/aji4/Aji_4_precipitation_2024_2025.csv",
     precipitationJson: "/data/aji4/precipitation_timeseries.json",
+    villagesGeoJson: "/data/aji4/villages.geojson",
     villages: [
       { id: "alpha", name: "Targhadi", distanceKm: 2.0, population: 1850, safeCapacityM3s: 1500, offsetLon: -0.0126, offsetLat: 0.0125 },
       { id: "beta", name: "Paddhari", distanceKm: 5.0, population: 5200, safeCapacityM3s: 2400, offsetLon: -0.0315, offsetLat: 0.0314 },

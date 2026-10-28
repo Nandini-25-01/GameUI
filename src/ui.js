@@ -1,6 +1,7 @@
 import { DAMS_DATA } from './dam.js';
 
 let callbacks = {};
+let selectedPreviewDam = null;
 
 export function initUI(options) {
   callbacks = options || {};
@@ -76,7 +77,7 @@ export function renderDamSelectionModal(filterQuery = '') {
 
       <div class="dam-card-action">
         <button class="select-btn ${isPlayable ? 'btn-primary' : 'btn-disabled'}">
-          ${isPlayable ? '▶ Ingest GEE & Launch Simulation' : 'Locked'}
+          ${isPlayable ? 'Preview landscape' : 'Locked'}
         </button>
       </div>
     `;
@@ -226,11 +227,39 @@ export function showPipelineLoadingScreen(dam, onComplete) {
 }
 
 function selectDam(dam) {
+  selectedPreviewDam = dam;
   const modal = document.getElementById('damSelectionModal');
   if (modal) modal.classList.add('hidden');
 
   const gameDeck = document.getElementById('gameControlDeck');
-  if (gameDeck) gameDeck.classList.remove('hidden');
+  if (gameDeck) gameDeck.classList.add('hidden');
+
+  const preview = document.getElementById('landscapePreview');
+  const previewSideMap = document.getElementById('previewSideMap');
+  const previewName = document.getElementById('previewDamName');
+  const previewMeta = document.getElementById('previewDamMeta');
+  const rainBtn = document.getElementById('previewRainBtn');
+  const startBtn = document.getElementById('previewStartBtn');
+  const changeBtn = document.getElementById('previewChangeDamBtn');
+  if (preview) preview.classList.remove('hidden');
+  if (previewSideMap) previewSideMap.classList.remove('hidden');
+  const previewMapInstruction = document.getElementById('previewMapInstruction');
+  if (previewMapInstruction) previewMapInstruction.textContent = 'Loading catchment map…';
+  if (previewName) previewName.textContent = dam.name;
+  if (previewMeta) previewMeta.textContent = `${dam.river} · ${dam.location} · ${dam.overview?.catchmentArea || 'Catchment area unavailable'}`;
+  if (rainBtn) {
+    rainBtn.disabled = true;
+    delete rainBtn.dataset.hasRain;
+    rainBtn.classList.remove('active');
+    rainBtn.setAttribute('aria-pressed', 'false');
+    rainBtn.textContent = 'Make it rain';
+  }
+  if (startBtn) {
+    startBtn.disabled = true;
+    startBtn.textContent = 'Start run';
+  }
+  if (changeBtn) changeBtn.disabled = true;
+  setLandscapePreviewStatus('Loading the catchment boundary and terrain…', 'loading');
 
   const deckDamTitle = document.getElementById('deckDamTitle');
   if (deckDamTitle) deckDamTitle.innerText = `${dam.name} Spillway`;
@@ -238,17 +267,69 @@ function selectDam(dam) {
   const riverBasinSub = document.getElementById('riverBasinSub');
   if (riverBasinSub) riverBasinSub.innerText = `${dam.river} Basin`;
 
-  // Start the 9-second cinematic descent from space through the clouds immediately!
-  if (callbacks.onSelectDam) {
+  if (callbacks.onPreviewDam) {
     try {
-      callbacks.onSelectDam(dam);
+      Promise.resolve(callbacks.onPreviewDam(dam))
+        .then((result) => {
+          if (selectedPreviewDam?.id !== dam.id) return;
+          const canPlaceRain = result?.canPlaceRain !== false;
+          if (rainBtn) rainBtn.disabled = !canPlaceRain;
+          if (startBtn) startBtn.disabled = false;
+          if (changeBtn) changeBtn.disabled = false;
+          setLandscapePreviewStatus(
+            canPlaceRain
+              ? 'Explore the terrain, or place a preview shower before starting.'
+              : 'Explore the terrain before starting. Rain placement is unavailable for this catchment.',
+            'ready'
+          );
+        })
+        .catch((err) => {
+          console.error('onPreviewDam error:', err);
+          if (changeBtn) changeBtn.disabled = false;
+          setLandscapePreviewStatus('The landscape could not be prepared. Choose another dam and try again.', 'error');
+        });
     } catch (err) {
-      console.error("onSelectDam error:", err);
+      console.error('onPreviewDam error:', err);
+      if (changeBtn) changeBtn.disabled = false;
+      setLandscapePreviewStatus('The landscape could not be prepared. Choose another dam and try again.', 'error');
     }
   }
+}
 
-  // Display the translucent telemetry HUD overlay over the descent
-  showPipelineLoadingScreen(dam);
+export function setLandscapePreviewStatus(message, state = 'ready') {
+  const status = document.getElementById('previewStatusText');
+  const dot = document.querySelector('.preview-status-dot');
+  if (status) status.textContent = message;
+  if (dot) {
+    const colors = {
+      loading: '#fbbf24',
+      ready: '#38bdf8',
+      rain: '#60a5fa',
+      error: '#f87171'
+    };
+    dot.style.background = colors[state] || colors.ready;
+  }
+}
+
+export function setLandscapePreviewPlacement(active) {
+  const rainBtn = document.getElementById('previewRainBtn');
+  const hint = document.getElementById('rainPlacementHint');
+  hint?.classList.toggle('hidden', !active);
+  if (rainBtn) {
+    rainBtn.classList.toggle('active', active);
+    rainBtn.setAttribute('aria-pressed', String(active));
+    rainBtn.textContent = active ? 'Cancel placement' : (rainBtn.dataset.hasRain === 'true' ? 'Move rain area' : 'Make it rain');
+  }
+}
+
+export function setLandscapePreviewRainPlaced(longitude, latitude) {
+  const rainBtn = document.getElementById('previewRainBtn');
+  if (rainBtn) rainBtn.dataset.hasRain = 'true';
+  setLandscapePreviewPlacement(false);
+  setLandscapePreviewStatus(
+    `Preview rain placed at ${latitude.toFixed(3)}°, ${longitude.toFixed(3)}°. This preview will not affect the run.`,
+    'rain'
+  );
 }
 
 export function setDateModeState(enabled) {
@@ -267,10 +348,16 @@ export function showSelectionModal() {
   const modal = document.getElementById('damSelectionModal');
   const gameDeck = document.getElementById('gameControlDeck');
   const gameOverModal = document.getElementById('gameOverModal');
+  const preview = document.getElementById('landscapePreview');
+  const previewSideMap = document.getElementById('previewSideMap');
 
   if (modal) modal.classList.remove('hidden');
   if (gameDeck) gameDeck.classList.add('hidden');
   if (gameOverModal) gameOverModal.classList.add('hidden');
+  if (preview) preview.classList.add('hidden');
+  if (previewSideMap) previewSideMap.classList.add('hidden');
+  setLandscapePreviewPlacement(false);
+  selectedPreviewDam = null;
 
   if (callbacks.onBackToSelection) {
     callbacks.onBackToSelection();
@@ -278,6 +365,51 @@ export function showSelectionModal() {
 }
 
 function setupSimulationEventListeners() {
+  const previewRainBtn = document.getElementById('previewRainBtn');
+  const previewStartBtn = document.getElementById('previewStartBtn');
+  const previewChangeDamBtn = document.getElementById('previewChangeDamBtn');
+
+  previewRainBtn?.addEventListener('click', () => {
+    const activate = previewRainBtn.getAttribute('aria-pressed') !== 'true';
+    setLandscapePreviewPlacement(activate);
+    setLandscapePreviewStatus(
+      activate ? 'Tap the side map inside the highlighted catchment.' : 'Rain placement cancelled.',
+      activate ? 'rain' : 'ready'
+    );
+    callbacks.onPreviewRainPlacement?.(activate);
+  });
+
+  previewStartBtn?.addEventListener('click', async () => {
+    if (!selectedPreviewDam) return;
+    const dam = selectedPreviewDam;
+    previewStartBtn.disabled = true;
+    previewRainBtn.disabled = true;
+    if (previewChangeDamBtn) previewChangeDamBtn.disabled = true;
+    previewStartBtn.textContent = 'Preparing run…';
+    setLandscapePreviewPlacement(false);
+    callbacks.onPreviewRainPlacement?.(false);
+    document.getElementById('landscapePreview')?.classList.add('hidden');
+    document.getElementById('previewSideMap')?.classList.add('hidden');
+    document.getElementById('gameControlDeck')?.classList.remove('hidden');
+    try {
+      if (callbacks.onStartRun) await callbacks.onStartRun(dam);
+    } catch (error) {
+      console.error('onStartRun error:', error);
+      document.getElementById('gameControlDeck')?.classList.add('hidden');
+      document.getElementById('landscapePreview')?.classList.remove('hidden');
+      document.getElementById('previewSideMap')?.classList.remove('hidden');
+      previewStartBtn.disabled = false;
+      previewRainBtn.disabled = false;
+      if (previewChangeDamBtn) previewChangeDamBtn.disabled = false;
+      previewStartBtn.textContent = 'Start run';
+      setLandscapePreviewStatus('The run could not start. Please try again.', 'error');
+    }
+  });
+
+  previewChangeDamBtn?.addEventListener('click', () => {
+    showSelectionModal();
+  });
+
   // Rotary Gate Knob
   const gateKnob = document.getElementById('gateKnob');
   const gatePercentDisplay = document.getElementById('gatePercentDisplay');
@@ -435,22 +567,6 @@ function setupSimulationEventListeners() {
     });
   }
 
-  // Doppler Radar Overlay Toggle
-  const toggleRadarBtn = document.getElementById('toggleRadarBtn');
-  if (toggleRadarBtn) {
-    toggleRadarBtn.addEventListener('click', () => {
-      const isCurrentlyOff = toggleRadarBtn.classList.contains('off');
-      const enableRadar = isCurrentlyOff;
-
-      toggleRadarBtn.classList.toggle('off', !enableRadar);
-      toggleRadarBtn.innerText = enableRadar ? '📡 Radar: ON' : '📡 Radar: OFF';
-
-      if (callbacks.onToggleRadar) {
-        callbacks.onToggleRadar(enableRadar);
-      }
-    });
-  }
-
   // Date Input change
   if (precipDateInput) {
     const handleDateChange = (e) => {
@@ -486,7 +602,30 @@ function setupSimulationEventListeners() {
     });
   });
 
+  // Right-side view switcher: show one focused panel at a time.
+  const tabBtns = document.querySelectorAll('.side-tab-btn');
+  const hydroMapCard = document.getElementById('hydroMapCard');
+  const settlementsCard = document.getElementById('settlementsCard');
 
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabBtns.forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-selected', 'false');
+      });
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+
+      const viewMode = btn.getAttribute('data-view');
+      if (viewMode === 'map') {
+        if (hydroMapCard) hydroMapCard.classList.remove('collapsed');
+        if (settlementsCard) settlementsCard.classList.add('collapsed');
+      } else {
+        if (hydroMapCard) hydroMapCard.classList.add('collapsed');
+        if (settlementsCard) settlementsCard.classList.remove('collapsed');
+      }
+    });
+  });
 
   // Restart / Try Again button in GameOver Modal
   const restartBtn = document.getElementById('restartBtn');
@@ -726,17 +865,3 @@ export function showToast(message) {
     toast.classList.remove('show');
   }, 3000);
 }
-
-export function updateDatePrecipitationBadge(dateStr, rainMm, mmHr, inflowM3s) {
-  const badge = document.getElementById('datePrecipBadge');
-  if (!badge) return;
-
-  const rainFormatted = (rainMm || 0).toFixed(1);
-  const inflowFormatted = Math.round(inflowM3s || 0).toLocaleString();
-  const peakText = mmHr > 0 ? `(~${mmHr} mm/h peak)` : '(Clear Sky / 0 mm/h)';
-
-  badge.innerHTML = `
-    <span>📅 <b>${dateStr}</b>: 🌧️ <b>${rainFormatted} mm/day</b> ${peakText} • 🌊 Catchment Inflow: <b style="color:#38bdf8;">${inflowFormatted} m³/s</b></span>
-  `;
-}
-
