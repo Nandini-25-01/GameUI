@@ -267,6 +267,7 @@ function selectDam(dam) {
 
   const gameDeck = document.getElementById('gameControlDeck');
   if (gameDeck) gameDeck.classList.add('hidden');
+  showSidePanel('map');
 
   const preview = document.getElementById('landscapePreview');
   const previewSideMap = document.getElementById('previewSideMap');
@@ -547,6 +548,17 @@ function setupSimulationEventListeners() {
     });
   }
 
+  const pauseRunBtn = document.getElementById('pauseRunBtn');
+  pauseRunBtn?.addEventListener('click', () => {
+    const paused = callbacks.onTogglePause?.();
+    pauseRunBtn.setAttribute('aria-pressed', String(Boolean(paused)));
+    pauseRunBtn.textContent = paused ? '▶ Resume' : '⏸ Pause';
+  });
+
+  document.getElementById('stopRunBtn')?.addEventListener('click', () => {
+    showSelectionModal();
+  });
+
   // Execute Decision Button
   const executeBtn = document.getElementById('executeBtn');
   if (executeBtn) {
@@ -635,28 +647,8 @@ function setupSimulationEventListeners() {
   });
 
   // Right-side view switcher: show one focused panel at a time.
-  const tabBtns = document.querySelectorAll('.side-tab-btn');
-  const hydroMapCard = document.getElementById('hydroMapCard');
-  const settlementsCard = document.getElementById('settlementsCard');
-
-  tabBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      tabBtns.forEach(b => {
-        b.classList.remove('active');
-        b.setAttribute('aria-selected', 'false');
-      });
-      btn.classList.add('active');
-      btn.setAttribute('aria-selected', 'true');
-
-      const viewMode = btn.getAttribute('data-view');
-      if (viewMode === 'map') {
-        if (hydroMapCard) hydroMapCard.classList.remove('collapsed');
-        if (settlementsCard) settlementsCard.classList.add('collapsed');
-      } else {
-        if (hydroMapCard) hydroMapCard.classList.add('collapsed');
-        if (settlementsCard) settlementsCard.classList.remove('collapsed');
-      }
-    });
+  document.querySelectorAll('.side-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => showSidePanel(btn.dataset.view));
   });
 
   // Restart / Try Again button in GameOver Modal
@@ -670,11 +662,29 @@ function setupSimulationEventListeners() {
   }
 }
 
+function showSidePanel(view) {
+  for (const button of document.querySelectorAll('.side-tab-btn')) {
+    const active = button.dataset.view === view;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+  }
+  for (const [panelId, panelView] of [
+    ['hydroMapCard', 'map'], ['settlementsCard', 'villages'], ['floodplainCard', 'floodplain']
+  ]) document.getElementById(panelId)?.classList.toggle('collapsed', panelView !== view);
+}
+
 /**
  * Updates all live gauges and HUD metrics every tick
  */
 export function updateGameHUD(metrics) {
   if (!metrics) return;
+
+  const pauseRunBtn = document.getElementById('pauseRunBtn');
+  if (pauseRunBtn) {
+    pauseRunBtn.disabled = metrics.isGameOver;
+    pauseRunBtn.setAttribute('aria-pressed', String(metrics.isPaused));
+    pauseRunBtn.textContent = metrics.isPaused ? '▶ Resume' : '⏸ Pause';
+  }
 
   const parameterNote = document.getElementById('damParameterNote');
   if (parameterNote) {

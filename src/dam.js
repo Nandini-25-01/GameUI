@@ -35,6 +35,7 @@ export const DAMS_DATA = [
     precipitationCsv: "/data/aji4/Aji_4_precipitation_2024_2025.csv",
     precipitationJson: "/data/aji4/precipitation_timeseries.json",
     villagesGeoJson: "/data/aji4/villages.geojson",
+    inundationGeoJson: "/data/aji4/inundation_mask.geojson",
     villages: aji4Villages
   },
   {

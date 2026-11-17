@@ -31,6 +31,7 @@ import { LightningSystem } from './lightning.js';
 import { CloudSystem } from './cloudSystem.js';
 import { WaterFlowEffects } from './waterEffect.js';
 import { precipitationManager } from './precipitationTimeSeries.js';
+import { clearFloodplainView, loadFloodplainView } from './floodplainMap.js';
 import {
   initHydroMapPanel,
   updateHydroMapPanel,
@@ -329,6 +330,10 @@ async function startDamRun(dam) {
   }
 
   setupVillageMarkers(simulation.villages);
+  loadFloodplainView(dam, id => {
+    const village = simulation?.villages.find(item => item.id === id);
+    if (village) focusVillage(village);
+  });
   await initHydroMapPanel(dam, {
     onRainAreaFocus: (area) => focusRunStormArea(area)
   });
@@ -497,6 +502,7 @@ async function bootstrap() {
 
     onBackToSelection: () => {
       previewLoadVersion++;
+      clearFloodplainView();
       stopSimulationLoop();
       setPreviewRainPlacement(false);
       destroyPreviewRainMap();

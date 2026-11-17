@@ -1158,9 +1158,40 @@
       transition: opacity 0.2s ease, max-height 0.3s ease;
     }
 
-    .hydro-map-card.collapsed, .deck-right-panel.collapsed {
+    .hydro-map-card.collapsed, .deck-right-panel.collapsed, .floodplain-card.collapsed {
       display: none !important;
     }
+
+    .floodplain-card {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 14px;
+      color: #e2e8f0;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .floodplain-card h2 { margin: 0 0 4px; font-size: 16px; color: #f8fafc; }
+    .floodplain-card p { margin: 4px 0 10px; font-size: 11px; line-height: 1.45; color: #cbd5e1; }
+    .floodplain-summary { padding: 9px 10px; margin: 10px 0; background: rgba(239, 68, 68, .12); border: 1px solid rgba(248, 113, 113, .4); border-radius: 8px; font-size: 12px; color: #fecaca; font-weight: 700; }
+    .floodplain-view-switch { display: flex; gap: 5px; margin: 8px 0; }
+    .floodplain-view-switch button { flex: 1; padding: 7px; background: #172438; color: #cbd5e1; border: 1px solid #334155; border-radius: 7px; cursor: pointer; font: inherit; font-size: 11px; }
+    .floodplain-view-switch button[aria-pressed="true"] { background: #16445d; color: #e0f2fe; border-color: #38bdf8; font-weight: 700; }
+    .floodplain-map { width: 100%; height: auto; display: block; border: 1px solid #506374; border-radius: 9px; background: #26352d; }
+    .floodplain-key { display: flex; flex-wrap: wrap; gap: 7px 12px; align-items: center; margin: 9px 0; font-size: 10px; color: #e2e8f0; }
+    .floodplain-key span { display: inline-flex; align-items: center; gap: 5px; }
+    .floodplain-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+    .floodplain-swatch.water { background: #38bdf8; }
+    .floodplain-swatch.boundary { background: rgba(251, 191, 36, .2); border: 2px solid #fbbf24; }
+    .floodplain-swatch.settlement { background: #fb7185; border-radius: 50%; }
+    .floodplain-swatch.dam { background: #fff; transform: rotate(45deg); border-radius: 1px; }
+    .floodplain-swatch.road { width: 16px; height: 2px; border-radius: 0; background: #d1d5db; }
+    .floodplain-villages { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .floodplain-villages button { text-align: left; padding: 7px 8px; border: 1px solid #334155; border-radius: 7px; color: #e2e8f0; background: #172438; cursor: pointer; font: inherit; font-size: 11px; }
+    .floodplain-villages button:hover, .floodplain-villages button:focus-visible { border-color: #38bdf8; }
+    .floodplain-villages small { display: block; color: #fda4af; margin-top: 2px; }
+    .side-tab-btn:disabled { opacity: .45; cursor: not-allowed; }
 
     .hydro-panel-header {
       display: flex;
@@ -1951,6 +1982,8 @@
           <option value="24">24 Hours</option>
         </select>
         <button class="control-btn" id="executeBtn" style="background-color: var(--primary); color: #000; font-weight: bold;">⚡ Execute Decision</button>
+        <button class="control-btn" id="pauseRunBtn" type="button" aria-pressed="false">⏸ Pause</button>
+        <button class="control-btn" id="stopRunBtn" type="button">⏹ Stop</button>
         <button class="control-btn" id="changeDamBtn">🔄 Change Dam</button>
       </div>
     </div>
@@ -2049,6 +2082,7 @@
         <div class="deck-side-tabs" role="tablist" aria-label="Right panel view">
           <button class="side-tab-btn active" id="tabShowMap" data-view="map" role="tab" aria-selected="true" aria-controls="hydroMapCard">Rainfall</button>
           <button class="side-tab-btn" id="tabShowVillages" data-view="villages" role="tab" aria-selected="false" aria-controls="settlementsCard">Settlements</button>
+          <button class="side-tab-btn" id="tabShowFloodplain" data-view="floodplain" role="tab" aria-selected="false" aria-controls="floodplainCard" disabled>Floodplain</button>
         </div>
 
         <!-- Side Panel 1: Localized precipitation map -->
@@ -2103,6 +2137,27 @@
             <div class="hydro-trend-bars" id="hydroTrendBars" role="img" aria-label="Seven-day daily precipitation bar chart"></div>
           </div>
 
+        </section>
+
+        <section class="floodplain-card collapsed" id="floodplainCard" role="tabpanel" aria-labelledby="tabShowFloodplain">
+          <h2>Aji IV floodplain</h2>
+          <p>Blue shows the saved inundation footprint. Orange outlines are village boundaries; numbered markers show settlement centres.</p>
+          <div class="floodplain-summary" id="floodplainSummary">Checking settlements against the mapped area…</div>
+          <div class="floodplain-view-switch" role="group" aria-label="Floodplain map extent">
+            <button id="floodplainLocalBtn" type="button" aria-pressed="true">Settlement area</button>
+            <button id="floodplainFullBtn" type="button" aria-pressed="false">Full footprint</button>
+          </div>
+          <canvas class="floodplain-map" id="floodplainCanvas" width="720" height="760" role="img" aria-label="Floodplain map with mapped inundation footprint and four downstream settlements"></canvas>
+          <div class="floodplain-key">
+            <span><i class="floodplain-swatch water"></i> Inundation footprint</span>
+            <span><i class="floodplain-swatch boundary"></i> Village boundary</span>
+            <span><i class="floodplain-swatch settlement"></i> Settlement centre</span>
+            <span><i class="floodplain-swatch dam"></i> Dam</span>
+            <span><i class="floodplain-swatch road"></i> Road (settlement view)</span>
+          </div>
+          <div class="floodplain-villages" id="floodplainVillageList"></div>
+          <p id="floodplainStatus" role="status">Loading floodplain data…</p>
+          <p>Saved footprint only. It has no arrival time or depth and does not change with the current run. A settlement centre outside blue does not mean the whole village is unaffected. Roads are for orientation; their flood passability is unknown.</p>
         </section>
 
         <!-- Side Panel 2: Downstream Village Status & Evacuation Routes -->
