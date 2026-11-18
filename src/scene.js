@@ -1,5 +1,6 @@
 import * as Cesium from 'cesium';
-import { populationDescription, populationMarkerSize } from './population.js';
+import { populationDescription } from './population.js';
+import { maximumPopulation, populationDotDiameter, villageImpact } from './villageVisuals.js';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 
 Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6InBmTWdQZE55RnBnSTZxeU4iLCJqdGkiOiI5MWY0YjRiOS1lYmU4LTQyZDAtOTZmZi1iNGI1ZTU3OTE0MjUiLCJpZCI6NDY4ODIwLCJpc3MiOiJodHRwczovL2FwaS5jZXNpdW0uY29tIiwiYXVkIjoidW5kZWZpbmVkX2RlZmF1bHQiLCJpYXQiOjE3ODY5NjMwNzF9.ynqWjgr4GpQflcOBzaCh2zz37xsiDedkFMTF2a1zQ9Y';
@@ -9,6 +10,7 @@ let currentDamEntity = null;
 let villageEntityMap = new Map();
 let focusRequest = 0;
 const villageTerrainHeights = new Map();
+let villagePopulationMaximum = 1;
 
 let activeDam = null;
 let mapMode = '3D';
@@ -354,6 +356,16 @@ export function flyToDamCloseUp(damOrOnComplete, onCompleteOrCloudEntry, onCloud
 export function setCameraPreset(presetName, dam = activeDam) {
   if (!viewer) return;
   focusRequest++;
+  if (presetName === 'EAGLE_EYE_VILLAGES' && villageEntityMap.size && mapMode === '3D') {
+    const positions = [...villageEntityMap.values()]
+      .map(entity => entity.position.getValue(viewer.clock.currentTime));
+    const bounds = Cesium.BoundingSphere.fromPoints(positions);
+    viewer.camera.flyToBoundingSphere(bounds, {
+      offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-50), Math.max(16000, bounds.radius * 6)),
+      duration: 1.5
+    });
+    return;
+  }
   const targetView = getCameraViewForDam(presetName, dam);
   if (!targetView) return;
 
@@ -395,7 +407,7 @@ export function setupVillageMarkers(villages) {
     focusRequest++;
   }
 
-  const maxPopulation = Math.max(1, ...villages.map(v => Number(v.population) || 0));
+  villagePopulationMaximum = maximumPopulation(villages);
 
   mappedVillages.forEach(v => {
     const { longitude: vLon, latitude: vLat } = villagePosition(v);
@@ -405,22 +417,24 @@ export function setupVillageMarkers(villages) {
       description: populationDescription(v),
       position: Cesium.Cartesian3.fromDegrees(vLon, vLat),
       point: {
-        pixelSize: populationMarkerSize(v.population, maxPopulation),
+        pixelSize: populationDotDiameter(v.population, villagePopulationMaximum) || 6,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
         color: Cesium.Color.fromCssColorString('#10b981'),
         outlineColor: Cesium.Color.WHITE,
-        outlineWidth: 2,
-        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+        outlineWidth: 2
       },
       label: {
         text: `🏘️ ${v.name}`,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
         font: '600 12px -apple-system, sans-serif',
         fillColor: Cesium.Color.WHITE,
         outlineColor: Cesium.Color.BLACK,
         outlineWidth: 3,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE,
         verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-        pixelOffset: new Cesium.Cartesian2(0, -12),
-        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+        pixelOffset: new Cesium.Cartesian2(0, -(populationDotDiameter(v.population, villagePopulationMaximum) / 2 + 10))
       }
     });
 
@@ -432,24 +446,27 @@ export function setupVillageMarkers(villages) {
  * Updates village markers with flood status
  */
 export function updateVillageMarkers(villages) {
-  const maxPopulation = Math.max(1, ...villages.map(v => Number(v.population) || 0));
   villages.forEach(v => {
     const entity = villageEntityMap.get(v.id);
     if (!entity) return;
-    const baseSize = populationMarkerSize(v.population, maxPopulation);
+    entity.point.pixelSize = populationDotDiameter(v.population, villagePopulationMaximum) || 6;
+    const fatalities = villageImpact(v).fatalities;
+    entity.point.outlineColor = fatalities > 0
+      ? Cesium.Color.fromCssColorString('#fb7185') : Cesium.Color.WHITE;
+    entity.point.outlineWidth = fatalities > 0 ? 5 : 2;
 
     if (v.status === "FLOODED") {
       entity.point.color = Cesium.Color.fromCssColorString('#ef4444');
-      entity.point.pixelSize = baseSize + 3;
-      entity.label.text = `🚨 ${v.name} [FLOODED]\nFatalities: ${v.casualties.toLocaleString()}`;
+      entity.label.text = `🚨 ${v.name} [FLOODED]`;
     } else if (v.status === "WARNING") {
       entity.point.color = Cesium.Color.fromCssColorString('#f59e0b');
-      entity.point.pixelSize = baseSize + 1;
       entity.label.text = `⚠️ ${v.name} [WARNING]\nDepth: ${v.floodDepth}m`;
     } else {
       entity.point.color = Cesium.Color.fromCssColorString('#10b981');
-      entity.point.pixelSize = baseSize;
       entity.label.text = `🏘️ ${v.name}`;
+    }
+    if (fatalities > 0) {
+      entity.label.text += `\nGame estimate: ${fatalities.toLocaleString('en-IN')} fatalities`;
     }
   });
 }
