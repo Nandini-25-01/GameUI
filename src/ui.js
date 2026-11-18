@@ -521,7 +521,7 @@ function setupSimulationEventListeners() {
   });
 
   // Camera preset buttons
-  document.querySelectorAll('.cam-btn').forEach(btn => {
+  document.querySelectorAll('.cam-btn[data-view]').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
@@ -539,6 +539,10 @@ function setupSimulationEventListeners() {
       }
     });
   });
+
+  for (const id of ['mapModeBtn', 'previewMapModeBtn']) {
+    document.getElementById(id)?.addEventListener('click', () => callbacks.onToggleMapMode?.());
+  }
 
   // Change Dam button
   const changeDamBtn = document.getElementById('changeDamBtn');

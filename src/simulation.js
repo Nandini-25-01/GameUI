@@ -275,6 +275,7 @@ export class DamSimulation {
       gateDischargeEstimate: this.computeGateOutflow(),
       rainIntensity: Math.round(this.rainIntensity),
       elapsedSeconds: Math.round(this.elapsedSeconds),
+      elapsedSecondsPrecise: this.elapsedSeconds,
       remainingSeconds: Math.max(0, Math.round(this.stormDurationSeconds - this.elapsedSeconds)),
       totalKillCount: this.totalKillCount,
       damBreached: this.damBreached,

@@ -1174,10 +1174,15 @@
 
     .floodplain-card h2 { margin: 0 0 4px; font-size: 16px; color: #f8fafc; }
     .floodplain-card p { margin: 4px 0 10px; font-size: 11px; line-height: 1.45; color: #cbd5e1; }
-    .floodplain-summary { padding: 9px 10px; margin: 10px 0; background: rgba(239, 68, 68, .12); border: 1px solid rgba(248, 113, 113, .4); border-radius: 8px; font-size: 12px; color: #fecaca; font-weight: 700; }
-    .floodplain-view-switch { display: flex; gap: 5px; margin: 8px 0; }
-    .floodplain-view-switch button { flex: 1; padding: 7px; background: #172438; color: #cbd5e1; border: 1px solid #334155; border-radius: 7px; cursor: pointer; font: inherit; font-size: 11px; }
-    .floodplain-view-switch button[aria-pressed="true"] { background: #16445d; color: #e0f2fe; border-color: #38bdf8; font-weight: 700; }
+    .floodplain-card [role="status"]:empty { display: none; }
+    .flood-time-controls { margin: 8px 0 12px; padding: 9px; border: 1px solid #3b6478; border-radius: 8px; background: #142c3b; }
+    .flood-time-controls[hidden] { display: none; }
+    .flood-time-head { display: flex; justify-content: space-between; align-items: center; color: #e0f2fe; font-size: 11px; }
+    .flood-time-controls input { width: 100%; margin: 8px 0; accent-color: #38bdf8; }
+    .flood-time-controls button { padding: 5px 8px; background: #18516b; border: 1px solid #38bdf8; border-radius: 6px; color: #e0f2fe; cursor: pointer; font: inherit; font-size: 11px; }
+    .flood-time-summary { margin: 7px 0; color: #bae6fd; font-size: 11px; }
+    .flood-time-chart { display: block; width: 100%; height: auto; background: #0c2231; border-radius: 5px; }
+    .flood-depth-legend { display: block; max-width: 100%; height: 46px; object-fit: contain; object-position: left; margin-top: 6px; }
     .floodplain-map { width: 100%; height: auto; display: block; border: 1px solid #506374; border-radius: 9px; background: #26352d; }
     .floodplain-key { display: flex; flex-wrap: wrap; gap: 7px 12px; align-items: center; margin: 9px 0; font-size: 10px; color: #e2e8f0; }
     .floodplain-key span { display: inline-flex; align-items: center; gap: 5px; }
@@ -1588,6 +1593,7 @@
       gap: 6px;
       transition: all 0.2s ease;
     }
+    .cam-btn[hidden], .preview-btn[hidden] { display: none; }
 
     .cam-btn:hover {
       background: rgba(56, 189, 248, 0.18);
@@ -1886,6 +1892,26 @@
       pointer-events: none;
       transition: opacity 0.5s ease;
     }
+
+    /* Give the header, optional date row, and panels separate layout rows. */
+    .game-deck { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+    .deck-top-bar, .deck-weather, .deck-actions { flex-wrap: wrap; gap: 8px; }
+    .deck-brand, .deck-weather, .deck-actions { min-width: 0; }
+    .date-control-deck, .date-chip-group { flex-wrap: wrap; }
+    .date-control-deck.hidden { display: none; }
+    .deck-main-area { height: 100%; margin-top: 0; min-height: 0; }
+    .deck-left-panel, .deck-right-column { max-height: 100%; overflow-y: auto; }
+    .preview-side-map { max-height: calc(100vh - 260px); overflow-y: auto; }
+    @media (max-width: 900px) {
+      .game-deck { display: block; overflow-y: auto; }
+      .deck-main-area { height: auto; flex: 0 0 auto; flex-direction: column; align-items: stretch; margin-top: 10px; }
+      .deck-left-panel, .deck-right-column { width: 100%; max-height: none; }
+      .deck-right-column { overflow: visible; }
+    }
+    @media (max-width: 720px), (max-height: 650px) {
+      .landscape-preview { max-height: 48vh; overflow-y: auto; }
+      .preview-side-map { max-height: 36vh; overflow-y: auto; }
+    }
   </style>
 </head>
 <body>
@@ -1923,12 +1949,14 @@
       <div class="preview-eyebrow">Landscape preview</div>
       <h2 class="preview-title" id="previewDamName">Selected dam</h2>
       <div class="preview-meta" id="previewDamMeta">Loading catchment and terrain…</div>
+      <div class="preview-meta" id="previewPeakText" hidden></div>
       <div class="preview-status">
         <span class="preview-status-dot" aria-hidden="true"></span>
         <span id="previewStatusText">Preparing the landscape…</span>
       </div>
     </div>
     <div class="preview-actions">
+      <button class="preview-btn" id="previewMapModeBtn" type="button" aria-pressed="false" hidden>2D map</button>
       <button class="preview-btn" id="previewChangeDamBtn" type="button">Choose another</button>
       <button class="preview-btn rain" id="previewRainBtn" type="button" disabled>Make it rain</button>
       <button class="preview-btn start" id="previewStartBtn" type="button" disabled>Start run</button>
@@ -2071,7 +2099,7 @@
             <button class="cam-btn btn-pov active" data-view="GATE_FLOW_POV">Gate</button>
             <button class="cam-btn btn-pov" data-view="DISTRICT_POV">Downstream</button>
             <button class="cam-btn btn-pov" data-view="CATCHMENT_POV">Catchment</button>
-            <button class="cam-btn" data-view="OVERVIEW">Overview</button>
+            <button class="cam-btn" id="mapModeBtn" type="button" aria-pressed="false" hidden>2D map</button>
           </div>
         </div>
       </div>
@@ -2140,24 +2168,26 @@
         </section>
 
         <section class="floodplain-card collapsed" id="floodplainCard" role="tabpanel" aria-labelledby="tabShowFloodplain">
-          <h2>Aji IV floodplain</h2>
-          <p>Blue shows the saved inundation footprint. Orange outlines are village boundaries; numbered markers show settlement centres.</p>
-          <div class="floodplain-summary" id="floodplainSummary">Checking settlements against the mapped area…</div>
-          <div class="floodplain-view-switch" role="group" aria-label="Floodplain map extent">
-            <button id="floodplainLocalBtn" type="button" aria-pressed="true">Settlement area</button>
-            <button id="floodplainFullBtn" type="button" aria-pressed="false">Full footprint</button>
+          <h2>Aji IV floodplain and settlements</h2>
+          <div class="flood-time-controls" id="floodTimeControls" hidden>
+            <div class="flood-time-head"><label for="floodTimeSlider">Estimated flood time</label><output id="floodTimeHour">Hour 10.0</output></div>
+            <input id="floodTimeSlider" type="range" min="20" max="180" step="1" value="20">
+            <button id="floodFollowBtn" type="button" aria-pressed="true">Following run</button>
+            <div class="flood-time-summary" id="floodTimeSummary"></div>
+            <canvas class="flood-time-chart" id="floodHydrographCanvas" width="720" height="220" role="img" aria-label="Estimated reservoir inflow and dam release over model time"></canvas>
+            <img class="flood-depth-legend" src="/api/aji4/legend.png" alt="Water depth colour legend">
           </div>
-          <canvas class="floodplain-map" id="floodplainCanvas" width="720" height="760" role="img" aria-label="Floodplain map with mapped inundation footprint and four downstream settlements"></canvas>
+          <canvas class="floodplain-map" id="floodplainCanvas" width="720" height="760" role="img" aria-label="Floodplain map with inundation and four downstream settlements"></canvas>
           <div class="floodplain-key">
-            <span><i class="floodplain-swatch water"></i> Inundation footprint</span>
+            <span><i class="floodplain-swatch water"></i> Flood water</span>
             <span><i class="floodplain-swatch boundary"></i> Village boundary</span>
             <span><i class="floodplain-swatch settlement"></i> Settlement centre</span>
             <span><i class="floodplain-swatch dam"></i> Dam</span>
-            <span><i class="floodplain-swatch road"></i> Road (settlement view)</span>
+            <span><i class="floodplain-swatch road"></i> Road</span>
           </div>
           <div class="floodplain-villages" id="floodplainVillageList"></div>
           <p id="floodplainStatus" role="status">Loading floodplain data…</p>
-          <p>Saved footprint only. It has no arrival time or depth and does not change with the current run. A settlement centre outside blue does not mean the whole village is unaffected. Roads are for orientation; their flood passability is unknown.</p>
+          <p>Road passability is unknown.</p>
         </section>
 
         <!-- Side Panel 2: Downstream Village Status & Evacuation Routes -->

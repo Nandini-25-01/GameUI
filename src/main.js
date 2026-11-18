@@ -1,8 +1,11 @@
 import * as Cesium from 'cesium';
 import { 
   initCesiumScene, 
-  flyToGlobalView, 
   setCameraPreset, 
+  setMapMode,
+  toggleMapMode,
+  getMapMode,
+  isLocalMapView,
   focusVillage,
   setActiveDam,
   setupVillageMarkers, 
@@ -31,7 +34,9 @@ import { LightningSystem } from './lightning.js';
 import { CloudSystem } from './cloudSystem.js';
 import { WaterFlowEffects } from './waterEffect.js';
 import { precipitationManager } from './precipitationTimeSeries.js';
-import { clearFloodplainView, loadFloodplainView } from './floodplainMap.js';
+import { clearFloodplainView, loadFloodplainView, setFloodplainImpacts } from './floodplainMap.js';
+import { clearInundationLayer, loadInundationLayer, updateInundationLayer } from './inundationScenarios.js';
+import { planInundationEstimate } from './inundationSelection.js';
 import {
   initHydroMapPanel,
   updateHydroMapPanel,
@@ -63,6 +68,22 @@ let previewRainMarker = null;
 let previewPlacementActive = false;
 let previewLoadVersion = 0;
 let runStormArea = null;
+
+function syncMapModeButton() {
+  const local = isLocalMapView();
+  const mode = getMapMode();
+  for (const [buttonId, panelId] of [['mapModeBtn', 'gameControlDeck'], ['previewMapModeBtn', 'landscapePreview']]) {
+    const button = document.getElementById(buttonId);
+    const panel = document.getElementById(panelId);
+    if (!button || !panel) continue;
+    button.hidden = !local || panel.classList.contains('hidden');
+    if (button.dataset.mode !== mode) {
+      button.dataset.mode = mode;
+      button.textContent = mode === '3D' ? '2D map' : '3D terrain';
+      button.setAttribute('aria-pressed', String(mode === '2D'));
+    }
+  }
+}
 
 function getStormRadiusKm(dam = currentDam) {
   const areaKm2 = Math.max(1, Number(dam?.catchmentAreaKm2) || 1);
@@ -108,6 +129,16 @@ function focusRunStormArea(area = runStormArea, notify = true) {
   if (!viewer || !area) return;
 
   document.querySelectorAll('.cam-btn').forEach(button => button.classList.remove('active'));
+  if (notify) showToast('Viewing the active rain cell. Use Gate to return to dam operations.');
+  if (getMapMode() === '2D') {
+    const half = Math.min(0.045, Math.max(0.012, area.radiusKm / 111.32));
+    viewer.camera.flyTo({
+      destination: Cesium.Rectangle.fromDegrees(area.longitude - half, area.latitude - half,
+        area.longitude + half, area.latitude + half),
+      duration: 1.5
+    });
+    return;
+  }
   viewer.camera.flyTo({
     destination: Cesium.Cartesian3.fromDegrees(
       area.longitude,
@@ -123,9 +154,6 @@ function focusRunStormArea(area = runStormArea, notify = true) {
     easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT
   });
 
-  if (notify) {
-    showToast('Viewing the active rain cell. Use Gate to return to dam operations.');
-  }
 }
 
 function clearPreviewRainMarker() {
@@ -207,8 +235,13 @@ function placePreviewRain(longitude, latitude) {
 
 async function prepareDamPreview(dam) {
   const loadVersion = ++previewLoadVersion;
+  clearInundationLayer();
   currentDam = dam;
   setActiveDam(dam);
+  setMapMode('3D', { instant: true, preserveView: false });
+  syncMapModeButton();
+  const previewPeak = document.getElementById('previewPeakText');
+  if (previewPeak) previewPeak.hidden = true;
   stopSimulationLoop();
   setPreviewRainPlacement(false);
   clearPreviewRainMarker();
@@ -297,6 +330,7 @@ async function prepareDamPreview(dam) {
 
   await precipitationManager.loadForDam(dam);
   if (loadVersion !== previewLoadVersion) return { canPlaceRain: false };
+  if (dam.id === 'aji4') loadPreviewInflowProjection(loadVersion);
   isDateModeActive = true;
   setDateModeState(true);
 
@@ -308,6 +342,40 @@ async function prepareDamPreview(dam) {
 
   showToast(`Catchment preview ready for ${dam.name}.`);
   return { canPlaceRain: Boolean(activeCatchmentGeometry && previewMapReady) };
+}
+
+let previewProjectionRequest = 0;
+async function loadPreviewInflowProjection(version) {
+  const target = document.getElementById('previewPeakText');
+  if (!target) return;
+  const request = ++previewProjectionRequest;
+  target.hidden = true;
+  try {
+    const response = await fetch('/api/aji4/scenarios.json');
+    if (!response.ok) return;
+    const manifest = await response.json();
+    const rainfall = precipitationManager.getPrecipitationForDate(activeDateString);
+    const inflow = precipitationManager.estimateCatchmentInflowM3s(rainfall);
+    const plan = planInundationEstimate(manifest, { inflow, gatePercent: 100 });
+    if (!plan) return;
+    const projections = await Promise.all(plan.cases.map(async ({ scenario, weight }) => {
+      const response = await fetch(scenario.api?.inflowProjection || `/api/aji4/inflow-projections/${scenario.id}.json`);
+      if (!response.ok) throw new Error(`Projection unavailable (${response.status})`);
+      return { weight, points: (await response.json()).points };
+    }));
+    if (version !== previewLoadVersion || request !== previewProjectionRequest) return;
+    const peaks = projections[0].points.map((point, i) => ({
+      hour: point.hour,
+      inflow: projections.reduce((sum, item) => sum + item.weight * item.points[i].inflowM3s, 0)
+    }));
+    const peak = peaks.reduce((highest, point) => point.inflow > highest.inflow ? point : highest);
+    const hours = Math.max(0, peak.hour - manifest.recommended_start_hour);
+    target.textContent = `Estimated inflow peak in ~${hours.toFixed(0)} model hours`;
+    target.title = 'Interpolated from supplied hydrographs; not a live weather forecast';
+    target.hidden = false;
+  } catch (error) {
+    console.warn('Preview inflow projection:', error);
+  }
 }
 
 async function startDamRun(dam) {
@@ -334,6 +402,9 @@ async function startDamRun(dam) {
     const village = simulation?.villages.find(item => item.id === id);
     if (village) focusVillage(village);
   });
+  loadInundationLayer(viewer, dam).catch(error => {
+    console.warn('Inundation scenario layer:', error);
+  });
   await initHydroMapPanel(dam, {
     onRainAreaFocus: (area) => focusRunStormArea(area)
   });
@@ -358,6 +429,8 @@ async function startDamRun(dam) {
 async function bootstrap() {
   // 1. Initialize Cesium 3D Globe Scene
   viewer = await initCesiumScene('cesiumContainer');
+  viewer?.scene.postRender.addEventListener(syncMapModeButton);
+  syncMapModeButton();
 
   // 2. Initialize Hydrologic Simulation Engine
   simulation = new DamSimulation();
@@ -444,6 +517,13 @@ async function bootstrap() {
 
     onCameraChange: (preset) => {
       setCameraPreset(preset);
+      syncMapModeButton();
+    },
+
+    onToggleMapMode: () => {
+      const mode = toggleMapMode();
+      syncMapModeButton();
+      return mode;
     },
 
     onVillageSelect: (id) => {
@@ -502,7 +582,10 @@ async function bootstrap() {
 
     onBackToSelection: () => {
       previewLoadVersion++;
+      setMapMode('3D', { instant: true, preserveView: false });
+      syncMapModeButton();
       clearFloodplainView();
+      clearInundationLayer();
       stopSimulationLoop();
       setPreviewRainPlacement(false);
       destroyPreviewRainMap();
@@ -530,7 +613,6 @@ async function bootstrap() {
       setupVillageMarkers([]);
       removeRoadNetwork(viewer);
       setRoadNetworkState({ available: false, visible: false });
-      flyToGlobalView(2.0);
       if (viewer) {
         removeReservoirLayer(viewer);
         removeCatchmentLayer(viewer);
@@ -603,6 +685,8 @@ function applyDatePrecipitation(dateStr) {
 
   updateGameHUD(simulation.getMetrics());
 
+  if (currentDam?.id === 'aji4' && isDateModeActive) loadPreviewInflowProjection(previewLoadVersion);
+
   if (peakMmHr === 0) {
     showToast(`☀️ ${dateStr}: 0.0 mm (Clear sky, clouds cleared, baseflow ~${Math.round(inflowM3s)} m³/s)`);
   } else if (rainMm < 1.0) {
@@ -624,6 +708,7 @@ function startSimulationLoop() {
       // 1. Advance hydraulic mass balance
       simulation.update(dtSeconds);
       const metrics = simulation.getMetrics();
+      updateInundationLayer(metrics);
 
       // 2. Sync stormState, clouds, and lightning with simulation rain
       const rainNorm = Math.min(1.0, metrics.rainIntensity / 125.0);
@@ -647,6 +732,7 @@ function startSimulationLoop() {
 
       // 4. Update 3D village casualty markers
       updateVillageMarkers(metrics.villages);
+      setFloodplainImpacts(metrics.villages);
 
       // 5. Update Water Flow, Spillway Chute, District Logging & Evacuation Routes
       if (waterFlowEffects) {

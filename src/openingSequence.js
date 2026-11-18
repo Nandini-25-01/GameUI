@@ -25,10 +25,8 @@
  *     cloudSystem.onLightningFlash(intensity)
  *   from LightningSystem._handleEvent() — no changes to lightning.js needed.
  *
- * Integration note for Bhanu:
- *   The sequence calls stormState.set(intensity, phase) at each step.
- *   Once the hydrological simulation takes over, it can keep writing to
- *   stormState without touching this file at all.
+ * The sequence updates stormState at each step. The game simulation can
+ * continue updating it after the sequence ends.
  */
 
 import * as Cesium from 'cesium';

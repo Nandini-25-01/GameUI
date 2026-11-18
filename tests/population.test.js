@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DAMS_DATA } from '../src/dam.js';
 import { DamSimulation } from '../src/simulation.js';
-import { formatVillagePopulation, populationDescription } from '../src/population.js';
+import { formatVillagePopulation, populationDescription, populationMarkerSize } from '../src/population.js';
 
 const readJson = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
 const metadata = readJson('../data/aji4/villages_metadata.json');
@@ -52,4 +52,12 @@ test('other dam scenarios retain their own populations and labels', () => {
     assert.ok(simulation.villages.every(v => !v.populationIsEstimate));
     assert.match(formatVillagePopulation(simulation.villages[0]), /^Pop\.:/);
   }
+});
+
+test('settlement dots grow with population without hiding small villages', () => {
+  const largest = Math.max(...metadata.map(v => v.population));
+  const sizes = metadata.map(v => populationMarkerSize(v.population, largest));
+  assert.ok(sizes.every(size => size >= 8 && size <= 22));
+  assert.ok(sizes[1] > sizes[0]);
+  assert.ok(sizes[3] > sizes[2]);
 });

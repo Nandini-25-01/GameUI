@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aji-4 flood scenarios</title>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<style>
+  html, body, #viewer { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  #panel { position: absolute; top: 10px; left: 10px; max-width: 330px; padding: 8px 10px; border-radius: 6px;
+           background: rgba(255, 255, 255, 0.92); color: #111; font: 13px/1.45 system-ui, sans-serif; }
+  #panel select { font: inherit; }
+</style>
+</head>
+<body>
+<div id="viewer"></div>
+<div id="panel">
+  <label>Scenario <select id="pick"></select></label>
+  <div id="about"></div>
+  <div id="now"></div>
+  <img src="../legend.png" alt="Water depth legend" height="80">
+</div>
+<script>
+// Example: animate one Aji-4 flood scenario (HEC-RAS 2D results) on the globe.
+// Start a local web server in the package folder, e.g. `python -m http.server 8000`, then open
+// http://localhost:8000/example/ . The base map is OpenStreetMap, so no Cesium ion token is needed here.
+const viewer = new Cesium.Viewer("viewer", {
+  baseLayer: new Cesium.ImageryLayer(new Cesium.OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" })),
+  baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false, navigationHelpButton: false,
+});
+const T0 = Cesium.JulianDate.fromIso8601("2026-07-01T00:00:00Z");    // hour 0 of every scenario (any date works)
+let meta, frames = [], hydro = [];
+
+function frameAt(time) {                                               // frame index for a clock time
+  const h = Cesium.JulianDate.secondsDifference(time, T0) / 3600;
+  return Math.min(meta.n_frames - 1, Math.max(0, Math.round(h / meta.time_step_hours)));
+}
+
+async function load(id) {
+  const sc = meta.scenarios.find(s => s.id === id);
+  document.getElementById("about").textContent = `${sc.flood}: ${sc.about}; ${sc.gates_open} gate group(s) open`;
+  frames = await Promise.all(Array.from({ length: meta.n_frames }, (_, i) =>
+    Cesium.Resource.fetchImage({ url: "../" + sc.frames.replace("{i}", String(i).padStart(3, "0")) })));
+  const rows = (await (await fetch("../" + sc.hydrograph_csv)).text()).trim().split("\n").slice(1);
+  hydro = rows.map(r => r.split(",").map(Number));                     // hour, inflow, release, flooded area
+  const c = viewer.clock;
+  c.startTime = Cesium.JulianDate.addHours(T0, meta.recommended_start_hour, new Cesium.JulianDate());
+  c.stopTime = Cesium.JulianDate.addHours(T0, meta.last_hour, new Cesium.JulianDate());
+  c.currentTime = c.startTime.clone();
+  c.clockRange = Cesium.ClockRange.LOOP_STOP;
+  c.multiplier = 3600;                                                 // one hour of the flood per second
+  c.shouldAnimate = true;
+  viewer.timeline.zoomTo(c.startTime, c.stopTime);
+}
+
+(async () => {
+  meta = await (await fetch("../scenarios.json")).json();
+  const pick = document.getElementById("pick");
+  for (const s of meta.scenarios) pick.add(new Option(s.id, s.id));
+  pick.value = "V028_3gates";
+  pick.onchange = () => load(pick.value);
+  await load(pick.value);
+  const r = meta.rectangle_degrees;
+  const rect = Cesium.Rectangle.fromDegrees(r.west, r.south, r.east, r.north);
+  viewer.entities.add({                                                // the water: one picture draped on the ground
+    rectangle: {
+      coordinates: rect,
+      material: new Cesium.ImageMaterialProperty({
+        image: new Cesium.CallbackProperty(time => frames[frameAt(time)], false),
+        transparent: true,
+      }),
+    },
+  });
+  viewer.dataSources.add(Cesium.GeoJsonDataSource.load("../model_area.geojson",
+    { stroke: Cesium.Color.DARKSLATEGRAY, strokeWidth: 2 }));
+  viewer.dataSources.add(Cesium.GeoJsonDataSource.load("../dam.geojson", { markerColor: Cesium.Color.RED }));
+  viewer.camera.flyTo({ destination: rect, duration: 0 });
+  viewer.clock.onTick.addEventListener(clock => {
+    const h = hydro[frameAt(clock.currentTime)];
+    if (h) document.getElementById("now").textContent = `hour ${h[0]}: inflow ${Math.round(h[1]).toLocaleString()} m³/s, ` +
+      `release ${Math.round(h[2]).toLocaleString()} m³/s, flooded ${h[3]} km²`;
+  });
+})();
+</script>
+</body>
+</html>

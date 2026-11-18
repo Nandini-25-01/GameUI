@@ -1,21 +1,60 @@
-// A local view of the saved Aji IV inundation footprint. The mask has no time
-// dimension, so this map deliberately does not track the live game flood state.
+// A local view of the calculated flood estimate and mapped settlements.
+import { populationMarkerSize } from './population.js';
 let loadVersion = 0;
 let floodplainData = null;
-let viewMode = 'local';
+let frameImage = null;
+let frameRectangle = null;
+let impacts = new Map();
+let selectedVillageId = null;
+
+function updateStatus() {
+  const status = document.getElementById('floodplainStatus');
+  if (!status || !floodplainData) return;
+  status.textContent = frameImage ? 'Interpolated flood estimate.' : 'No calculated flood map for this choice.';
+}
+
+export function setFloodplainFrame(image, rectangle) {
+  frameImage = image;
+  frameRectangle = rectangle;
+  updateStatus();
+  redraw();
+}
+
+export function setFloodplainImpacts(villages = []) {
+  const next = new Map(villages.map(village => [village.id, {
+    id: village.id, population: village.population, casualties: village.casualties
+  }]));
+  const previous = [...impacts.values()].map(v => `${v.id}:${v.casualties}`).join('|');
+  const current = [...next.values()].map(v => `${v.id}:${v.casualties}`).join('|');
+  if (previous === current) return;
+  impacts = next;
+  for (const button of document.querySelectorAll('#floodplainVillageList [data-village-id]')) {
+    const impact = impacts.get(button.dataset.villageId);
+    const deaths = impact?.casualties || 0;
+    if (impact?.population) button.dataset.populationLabel = `Population ${impact.population.toLocaleString()}`;
+    const detail = button.querySelector('small');
+    if (detail) detail.textContent = deaths ? `${deaths.toLocaleString()} fatalities` : button.dataset.populationLabel;
+  }
+  redraw();
+}
+
+function redraw() {
+  if (floodplainData) drawFloodplain(floodplainData.mask, floodplainData.villages, floodplainData.dam, floodplainData.roads);
+}
 
 export function clearFloodplainView() {
   loadVersion++;
   floodplainData = null;
-  viewMode = 'local';
+  frameImage = null;
+  frameRectangle = null;
+  impacts = new Map();
+  selectedVillageId = null;
   const tab = document.getElementById('tabShowFloodplain');
   if (tab) tab.disabled = true;
   const list = document.getElementById('floodplainVillageList');
   if (list) list.replaceChildren();
   const status = document.getElementById('floodplainStatus');
   if (status) status.textContent = 'Floodplain data unavailable for this dam.';
-  const summary = document.getElementById('floodplainSummary');
-  if (summary) summary.textContent = 'Checking settlements against the mapped area…';
 }
 
 export async function loadFloodplainView(dam, onVillageSelect) {
@@ -38,10 +77,9 @@ export async function loadFloodplainView(dam, onVillageSelect) {
     if (version !== loadVersion) return;
     floodplainData = { mask: mask.features || [], villages: villages.features || [],
       roads: roads?.features || [], dam: dam.coordinates };
-    document.getElementById('floodplainLocalBtn').onclick = () => setViewMode('local');
-    document.getElementById('floodplainFullBtn').onclick = () => setViewMode('full');
-    setViewMode('local');
-    renderVillageList(floodplainData.mask, floodplainData.villages, onVillageSelect);
+    renderVillageList(floodplainData.villages, onVillageSelect);
+    redraw();
+    updateStatus();
     const tab = document.getElementById('tabShowFloodplain');
     if (tab) tab.disabled = false;
   } catch (error) {
@@ -51,62 +89,40 @@ export async function loadFloodplainView(dam, onVillageSelect) {
   }
 }
 
-function setViewMode(mode) {
-  viewMode = mode;
-  if (!floodplainData) return;
-  for (const [id, value] of [['floodplainLocalBtn', 'local'], ['floodplainFullBtn', 'full']]) {
-    document.getElementById(id)?.setAttribute('aria-pressed', String(mode === value));
-  }
-  drawFloodplain(floodplainData.mask, floodplainData.villages, floodplainData.dam, floodplainData.roads);
-  const status = document.getElementById('floodplainStatus');
-  if (status) status.textContent = mode === 'local'
-    ? 'Settlement area · zoomed to include the dam and all four villages.'
-    : 'Full footprint · numbered markers locate the villages at this wider scale.';
-}
-
 function polygons(geometry) {
   if (geometry?.type === 'Polygon') return [geometry.coordinates];
   if (geometry?.type === 'MultiPolygon') return geometry.coordinates;
   return [];
 }
 
-function pointInRing(point, ring) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i], b = ring[j];
-    if ((a[1] > point[1]) !== (b[1] > point[1]) &&
-        point[0] < (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
-  }
-  return inside;
+function selectVillage(id, onVillageSelect) {
+  selectedVillageId = id;
+  for (const button of document.querySelectorAll('#floodplainVillageList [data-village-id]'))
+    button.setAttribute('aria-pressed', String(button.dataset.villageId === id));
+  redraw();
+  onVillageSelect?.(id);
 }
 
-function pointInFeature(point, feature) {
-  return polygons(feature.geometry).some(rings =>
-    pointInRing(point, rings[0]) && !rings.slice(1).some(hole => pointInRing(point, hole))
-  );
-}
-
-function renderVillageList(mask, villages, onVillageSelect) {
+function renderVillageList(villages, onVillageSelect) {
   const list = document.getElementById('floodplainVillageList');
   if (!list) return;
   list.replaceChildren();
-  let withinCount = 0;
   for (const [index, village] of villages.entries()) {
-    const { id, name, coordinates } = village.properties || {};
+    const { id, name, coordinates, population = 0 } = village.properties || {};
     if (!coordinates) continue;
-    const withinFootprint = mask.some(feature => pointInFeature([coordinates.longitude, coordinates.latitude], feature));
-    if (withinFootprint) withinCount++;
     const button = document.createElement('button');
     button.type = 'button';
+    button.dataset.villageId = id;
+    button.setAttribute('aria-pressed', 'false');
+    button.dataset.populationLabel = `Population ${(impacts.get(id)?.population || population).toLocaleString()}`;
     button.textContent = `${index + 1}. ${name}`;
     const detail = document.createElement('small');
-    detail.textContent = withinFootprint ? 'Centre inside footprint' : 'Centre outside footprint';
+    const deaths = impacts.get(id)?.casualties || 0;
+    detail.textContent = deaths ? `${deaths.toLocaleString()} fatalities` : button.dataset.populationLabel;
     button.append(detail);
-    button.addEventListener('click', () => onVillageSelect?.(id));
+    button.addEventListener('click', () => selectVillage(id, onVillageSelect));
     list.append(button);
   }
-  const summary = document.getElementById('floodplainSummary');
-  if (summary) summary.textContent = `${withinCount} of ${villages.length} settlement centres lie inside the saved inundation footprint`;
 }
 
 function drawFloodplain(mask, villages, dam, roads) {
@@ -125,11 +141,6 @@ function drawFloodplain(mask, villages, dam, roads) {
   for (const village of villages) {
     const p = village.properties?.coordinates;
     if (p) include([p.longitude, p.latitude]);
-  }
-  if (viewMode === 'full') {
-    for (const feature of mask) {
-      for (const poly of polygons(feature.geometry)) for (const ring of poly) for (const p of ring) include(p);
-    }
   }
   const padX = Math.max((maxX - minX) * .12, .006);
   const padY = Math.max((maxY - minY) * .12, .006);
@@ -161,27 +172,32 @@ function drawFloodplain(mask, villages, dam, roads) {
     }
   };
 
-  if (viewMode === 'local') {
-    ctx.strokeStyle = 'rgba(235, 240, 231, .4)';
-    ctx.lineWidth = 2;
-    for (const feature of roads) {
-      const line = feature.geometry?.coordinates;
-      if (feature.geometry?.type !== 'LineString' || !line?.length) continue;
-      ctx.beginPath();
-      line.forEach((point, index) => {
-        const [x, y] = project(point);
-        if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-    }
+  ctx.strokeStyle = 'rgba(235, 240, 231, .4)';
+  ctx.lineWidth = 2;
+  for (const feature of roads) {
+    const line = feature.geometry?.coordinates;
+    if (feature.geometry?.type !== 'LineString' || !line?.length) continue;
+    ctx.beginPath();
+    line.forEach((point, index) => {
+      const [x, y] = project(point);
+      if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
   }
 
-  ctx.fillStyle = '#38bdf8';
-  for (const feature of mask) { trace(feature); ctx.fill('evenodd'); }
+  if (frameImage && frameRectangle) {
+    const [left, top] = project([frameRectangle.west, frameRectangle.north]);
+    const [right, bottom] = project([frameRectangle.east, frameRectangle.south]);
+    ctx.drawImage(frameImage, left, top, right - left, bottom - top);
+  } else {
+    ctx.strokeStyle = 'rgba(56, 189, 248, .55)';
+    ctx.lineWidth = 1;
+    for (const feature of mask) { trace(feature); ctx.stroke(); }
+  }
 
   ctx.fillStyle = 'rgba(251, 191, 36, .12)';
   ctx.strokeStyle = '#fbbf24';
-  ctx.lineWidth = viewMode === 'local' ? 3 : 2;
+  ctx.lineWidth = 3;
   for (const feature of villages) { trace(feature); ctx.fill('evenodd'); ctx.stroke(); }
 
   const [damX, damY] = project([dam.longitude, dam.latitude]);
@@ -190,32 +206,45 @@ function drawFloodplain(mask, villages, dam, roads) {
   ctx.lineTo(damX, damY + 10); ctx.lineTo(damX - 10, damY); ctx.closePath();
   ctx.fillStyle = '#fff'; ctx.fill();
   ctx.strokeStyle = '#102332'; ctx.lineWidth = 3; ctx.stroke();
-  if (viewMode === 'local') drawLabel(ctx, 'Aji IV dam', damX + 14, damY + 14, '#e0f2fe');
+  drawLabel(ctx, 'Aji IV dam', damX + 14, damY + 14, '#e0f2fe');
 
+  const maxPopulation = Math.max(1, ...villages.map(v => impacts.get(v.properties?.id)?.population || v.properties?.population || 0));
   for (const [index, village] of villages.entries()) {
-    const { name, coordinates } = village.properties || {};
+    const { id, name, coordinates } = village.properties || {};
     if (!coordinates) continue;
     const [x, y] = project([coordinates.longitude, coordinates.latitude]);
+    const impact = impacts.get(id);
+    const population = impact?.population || village.properties?.population || 0;
+    const radius = populationMarkerSize(population, maxPopulation) / 1.1;
+    if (id === selectedVillageId) {
+      ctx.beginPath(); ctx.arc(x, y, radius + 10, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4; ctx.stroke();
+    }
+    if (impact?.casualties > 0) {
+      ctx.beginPath(); ctx.arc(x, y, radius + 7, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 5; ctx.stroke();
+    }
     ctx.fillStyle = '#fb7185';
-    ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
     ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#17212b'; ctx.fillText(String(index + 1), x, y + 1);
-    if (viewMode === 'local') {
-      const labelY = y + ({ Morana: 32, Tarana: -38, Madhapar: 32, Balambha: -38 }[name] ?? -38);
-      const labelX = x > width * .66 ? x - 138 : x + 19;
-      ctx.strokeStyle = '#fda4af'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(labelX + 6, labelY + 10); ctx.stroke();
-      drawLabel(ctx, name, labelX, labelY, '#fff');
+    if (impact?.casualties > 0) {
+      drawLabel(ctx, `${impact.casualties.toLocaleString()} fatalities`, x + radius + 7, y - 35, '#fecaca');
     }
+    const labelY = y + ({ Morana: 32, Tarana: -38, Madhapar: 32, Balambha: -38 }[name] ?? -38);
+    const labelX = x > width * .66 ? x - 138 : x + 19;
+    ctx.strokeStyle = '#fda4af'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(labelX + 6, labelY + 10); ctx.stroke();
+    drawLabel(ctx, name, labelX, labelY, '#fff');
   }
 
-  // North and distance scale keep the two zoom levels easy to compare.
+  // North and distance scale for the local settlement area.
   ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 21px sans-serif';
   ctx.textAlign = 'center'; ctx.fillText('N', width - 38, 29);
   ctx.beginPath(); ctx.moveTo(width - 38, 37); ctx.lineTo(width - 49, 60);
   ctx.lineTo(width - 38, 54); ctx.lineTo(width - 27, 60); ctx.closePath(); ctx.fill();
-  const scaleKm = viewMode === 'local' ? 2 : 10;
+  const scaleKm = 2;
   const scalePixels = scaleKm / 111.32 * scale;
   const baseX = 27, baseY = height - 34;
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;

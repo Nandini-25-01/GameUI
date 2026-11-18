@@ -7,9 +7,8 @@
  * Other modules (lightning, rain, atmosphere, future hydrology) READ from
  * this object and scale their behaviour accordingly.
  *
- * Bhanu's hydrological simulation can eventually WRITE to this by calling
- * stormState.setIntensity(value) from outside, and all visual systems will
- * automatically respond without any tight coupling between them.
+ * The game simulation can update storm intensity here so the visual systems
+ * respond together.
  *
  * Phases:
  *   'calm'     — before storm arrives, intensity ~0

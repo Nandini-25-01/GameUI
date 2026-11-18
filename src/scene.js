@@ -1,5 +1,5 @@
 import * as Cesium from 'cesium';
-import { populationDescription } from './population.js';
+import { populationDescription, populationMarkerSize } from './population.js';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 
 Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6InBmTWdQZE55RnBnSTZxeU4iLCJqdGkiOiI5MWY0YjRiOS1lYmU4LTQyZDAtOTZmZi1iNGI1ZTU3OTE0MjUiLCJpZCI6NDY4ODIwLCJpc3MiOiJodHRwczovL2FwaS5jZXNpdW0uY29tIiwiYXVkIjoidW5kZWZpbmVkX2RlZmF1bHQiLCJpYXQiOjE3ODY5NjMwNzF9.ynqWjgr4GpQflcOBzaCh2zz37xsiDedkFMTF2a1zQ9Y';
@@ -7,10 +7,122 @@ Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZS
 let viewer = null;
 let currentDamEntity = null;
 let villageEntityMap = new Map();
+let focusRequest = 0;
+const villageTerrainHeights = new Map();
 
 let activeDam = null;
+let mapMode = '3D';
+let removeMorphListener = null;
+let previousMaximumZoomDistance = null;
+let previous3DHeading = 0;
+const LOCAL_MAX_HEIGHT = 30000;
+
+export function getMapMode() {
+  return mapMode;
+}
+
+export function isLocalMapView() {
+  if (!viewer) return false;
+  if (mapMode === '2D') return true;
+  const height = viewer.camera.positionCartographic?.height;
+  return Number.isFinite(height) && height <= LOCAL_MAX_HEIGHT;
+}
+
+function localCenter() {
+  const { camera, canvas, globe } = viewer.scene;
+  const point = camera.pickEllipsoid(new Cesium.Cartesian2(canvas.clientWidth / 2,
+    canvas.clientHeight / 2), globe.ellipsoid);
+  if (point) return globe.ellipsoid.cartesianToCartographic(point);
+  const rectangle = camera.computeViewRectangle(globe.ellipsoid);
+  if (rectangle) return Cesium.Rectangle.center(rectangle);
+  return Cesium.Cartographic.fromDegrees(activeDam?.coordinates?.longitude ?? 70.4846,
+    activeDam?.coordinates?.latitude ?? 22.7155);
+}
+
+function localRectangle(center, height) {
+  const latitude = Cesium.Math.toDegrees(center.latitude);
+  const longitude = Cesium.Math.toDegrees(center.longitude);
+  const halfLat = Math.min(0.045, Math.max(0.003, height / 111320 * 0.6));
+  const aspect = viewer.canvas.clientWidth / Math.max(1, viewer.canvas.clientHeight);
+  const halfLon = Math.min(0.07, halfLat * aspect / Math.max(0.2, Math.cos(center.latitude)));
+  return Cesium.Rectangle.fromDegrees(longitude - halfLon, latitude - halfLat,
+    longitude + halfLon, latitude + halfLat);
+}
+
+export function setMapMode(mode, { instant = true, preserveView = true } = {}) {
+  if (!viewer) return mapMode;
+  const next = mode === '2D' ? '2D' : '3D';
+  if (next === mapMode) {
+    if (instant && viewer.scene.mode === Cesium.SceneMode.MORPHING) {
+      if (!preserveView) {
+        removeMorphListener?.();
+        removeMorphListener = null;
+      }
+      viewer.scene.completeMorph();
+    }
+    return mapMode;
+  }
+  if (next === '2D' && !isLocalMapView()) return mapMode;
+  removeMorphListener?.();
+  removeMorphListener = null;
+  if (viewer.scene.mode === Cesium.SceneMode.MORPHING) viewer.scene.completeMorph();
+
+  const scene = viewer.scene;
+  const camera = viewer.camera;
+  camera.cancelFlight();
+  if (next === '2D') {
+    const center = localCenter();
+    const rectangle = localRectangle(center, Math.max(300, camera.positionCartographic?.height || 300));
+    previous3DHeading = camera.heading;
+    previousMaximumZoomDistance = scene.screenSpaceCameraController.maximumZoomDistance;
+    scene.screenSpaceCameraController.maximumZoomDistance = LOCAL_MAX_HEIGHT;
+    mapMode = '2D';
+    removeMorphListener = scene.morphComplete.addEventListener(() => {
+      removeMorphListener?.();
+      removeMorphListener = null;
+      if (mapMode === '2D') camera.setView({ destination: rectangle });
+    });
+    scene.morphTo2D(instant ? 0 : 0.8);
+  } else {
+    const rectangle = camera.computeViewRectangle(scene.globe.ellipsoid);
+    const center = rectangle ? Cesium.Rectangle.center(rectangle) : localCenter();
+    const latSpanM = rectangle ? (rectangle.north - rectangle.south) * Cesium.Ellipsoid.WGS84.maximumRadius : 1500;
+    const range = Math.min(12000, Math.max(800, latSpanM * 0.9));
+    scene.screenSpaceCameraController.maximumZoomDistance = previousMaximumZoomDistance ?? Infinity;
+    previousMaximumZoomDistance = null;
+    mapMode = '3D';
+    if (preserveView) {
+      removeMorphListener = scene.morphComplete.addEventListener(() => {
+        removeMorphListener?.();
+        removeMorphListener = null;
+        if (mapMode !== '3D') return;
+        const ground = scene.globe.getHeight(center) ?? 0;
+        camera.flyToBoundingSphere(new Cesium.BoundingSphere(
+          Cesium.Cartesian3.fromRadians(center.longitude, center.latitude, ground), 0), {
+          offset: new Cesium.HeadingPitchRange(previous3DHeading,
+            Cesium.Math.toRadians(-42), range),
+          duration: instant ? 0 : 0.45
+        });
+      });
+    }
+    scene.morphTo3D(instant ? 0 : 0.8);
+  }
+  if (instant && scene.mode === Cesium.SceneMode.MORPHING) scene.completeMorph();
+  scene.requestRender();
+  return mapMode;
+}
+
+export function toggleMapMode() {
+  return setMapMode(mapMode === '3D' ? '2D' : '3D');
+}
 
 export function setActiveDam(dam) {
+  if (activeDam?.id !== dam?.id) {
+    focusRequest++;
+    villageTerrainHeights.clear();
+    if (viewer) villageEntityMap.forEach(entity => viewer.entities.remove(entity));
+    villageEntityMap.clear();
+  }
   activeDam = dam;
 }
 
@@ -197,8 +309,8 @@ export function flyToGlobalView(duration = 2.5) {
 }
 
 /**
- * Continuous cinematic flight from space / high altitude through the storm & cloud layer to the dam.
- * 8.5 seconds duration allows entering through the clouds at ~32 km.
+ * Fly to the dam without resetting a nearby camera to the global view.
+ * A high-altitude approach still allows the cloud-entry effect.
  */
 export function flyToDamCloseUp(damOrOnComplete, onCompleteOrCloudEntry, onCloudEntry) {
   if (!viewer) return;
@@ -221,21 +333,9 @@ export function flyToDamCloseUp(damOrOnComplete, onCompleteOrCloudEntry, onCloud
     onCloud = onCloudEntry;
   }
 
-  // Ensure flight begins high in space / global view if camera is close to ground
   const currentAlt = viewer.camera.positionCartographic?.height || 0;
-  if (currentAlt < 200000) {
-    viewer.camera.setView({
-      destination: Cesium.Cartesian3.fromDegrees(78.9629, 22.5937, 5200000),
-      orientation: {
-        heading: Cesium.Math.toRadians(0),
-        pitch: Cesium.Math.toRadians(-85),
-        roll: 0
-      }
-    });
-  }
-
   const targetView = getCameraViewForDam('DAM_CLOSE', dam);
-  const durationSeconds = 8.5;
+  const durationSeconds = currentAlt < 200000 ? 2.5 : 8.5;
 
   viewer.camera.flyTo({
     destination: targetView.destination,
@@ -253,8 +353,18 @@ export function flyToDamCloseUp(damOrOnComplete, onCompleteOrCloudEntry, onCloud
 
 export function setCameraPreset(presetName, dam = activeDam) {
   if (!viewer) return;
+  focusRequest++;
   const targetView = getCameraViewForDam(presetName, dam);
   if (!targetView) return;
+
+  if (mapMode === '2D') {
+    const target = Cesium.Cartographic.fromCartesian(targetView.destination);
+    if (target.height <= LOCAL_MAX_HEIGHT) {
+      viewer.camera.flyTo({ destination: localRectangle(target, target.height), duration: 1.2 });
+      return;
+    }
+    setMapMode('3D', { instant: true, preserveView: false });
+  }
 
   viewer.camera.flyTo({
     destination: targetView.destination,
@@ -267,29 +377,39 @@ export function setCameraPreset(presetName, dam = activeDam) {
 /**
  * Adds clean 3D interactive pins for downstream settlements
  */
+function villagePosition(village) {
+  const longitude = village?.coordinates?.longitude ??
+    ((activeDam?.coordinates?.longitude ?? 70.4846) + (village?.offsetLon || 0));
+  const latitude = village?.coordinates?.latitude ??
+    ((activeDam?.coordinates?.latitude ?? 22.7155) + (village?.offsetLat || 0));
+  return Number.isFinite(longitude) && Number.isFinite(latitude) ? { longitude, latitude } : null;
+}
+
 export function setupVillageMarkers(villages) {
   if (!viewer) return;
 
   villageEntityMap.forEach(e => viewer.entities.remove(e));
   villageEntityMap.clear();
+  const mappedVillages = villages.filter(v => villagePosition(v));
+  if (!mappedVillages.length) {
+    focusRequest++;
+  }
 
-  const baseLon = activeDam?.coordinates?.longitude || 70.4846;
-  const baseLat = activeDam?.coordinates?.latitude || 22.7155;
-  const baseHeight = activeDam?.coordinates?.height ? Math.max(150, activeDam.coordinates.height * 0.5) : 350;
+  const maxPopulation = Math.max(1, ...villages.map(v => Number(v.population) || 0));
 
-  villages.forEach(v => {
-    const vLon = v.coordinates?.longitude ?? (baseLon + (v.offsetLon || 0));
-    const vLat = v.coordinates?.latitude ?? (baseLat + (v.offsetLat || 0));
+  mappedVillages.forEach(v => {
+    const { longitude: vLon, latitude: vLat } = villagePosition(v);
 
     const entity = viewer.entities.add({
       name: v.name,
       description: populationDescription(v),
-      position: Cesium.Cartesian3.fromDegrees(vLon, vLat, baseHeight),
+      position: Cesium.Cartesian3.fromDegrees(vLon, vLat),
       point: {
-        pixelSize: 10,
+        pixelSize: populationMarkerSize(v.population, maxPopulation),
         color: Cesium.Color.fromCssColorString('#10b981'),
         outlineColor: Cesium.Color.WHITE,
-        outlineWidth: 2
+        outlineWidth: 2,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
       },
       label: {
         text: `🏘️ ${v.name}`,
@@ -299,7 +419,8 @@ export function setupVillageMarkers(villages) {
         outlineWidth: 3,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE,
         verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-        pixelOffset: new Cesium.Cartesian2(0, -12)
+        pixelOffset: new Cesium.Cartesian2(0, -12),
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
       }
     });
 
@@ -311,39 +432,81 @@ export function setupVillageMarkers(villages) {
  * Updates village markers with flood status
  */
 export function updateVillageMarkers(villages) {
+  const maxPopulation = Math.max(1, ...villages.map(v => Number(v.population) || 0));
   villages.forEach(v => {
     const entity = villageEntityMap.get(v.id);
     if (!entity) return;
+    const baseSize = populationMarkerSize(v.population, maxPopulation);
 
     if (v.status === "FLOODED") {
       entity.point.color = Cesium.Color.fromCssColorString('#ef4444');
-      entity.point.pixelSize = 14;
-      entity.label.text = `🚨 ${v.name} [FLOODED]\nCasualties: ${v.casualties.toLocaleString()}`;
+      entity.point.pixelSize = baseSize + 3;
+      entity.label.text = `🚨 ${v.name} [FLOODED]\nFatalities: ${v.casualties.toLocaleString()}`;
     } else if (v.status === "WARNING") {
       entity.point.color = Cesium.Color.fromCssColorString('#f59e0b');
-      entity.point.pixelSize = 12;
+      entity.point.pixelSize = baseSize + 1;
       entity.label.text = `⚠️ ${v.name} [WARNING]\nDepth: ${v.floodDepth}m`;
     } else {
       entity.point.color = Cesium.Color.fromCssColorString('#10b981');
-      entity.point.pixelSize = 10;
+      entity.point.pixelSize = baseSize;
       entity.label.text = `🏘️ ${v.name}`;
     }
   });
 }
 
-/** Centre the map over a settlement selected in the sidebar. */
-export function focusVillage(village) {
-  if (!viewer || !village?.coordinates) return;
-  const { longitude, latitude } = village.coordinates;
-  if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return;
-  const terrainHeight = viewer.scene.globe.getHeight(
-    Cesium.Cartographic.fromDegrees(longitude, latitude)
-  ) ?? 0;
+function cachedTerrainHeight(longitude, latitude) {
+  const key = `${longitude},${latitude}`;
+  const cached = villageTerrainHeights.get(key);
+  if (Number.isFinite(cached)) return cached;
+  return viewer.scene.globe.getHeight(Cesium.Cartographic.fromDegrees(longitude, latitude)) ?? 0;
+}
+
+async function sampleVillageTerrain(longitude, latitude) {
+  const terrainProvider = viewer?.terrainProvider;
+  if (!terrainProvider?.availability) return null;
+  try {
+    const [position] = await Cesium.sampleTerrainMostDetailed(terrainProvider,
+      [Cesium.Cartographic.fromDegrees(longitude, latitude)]);
+    if (!Number.isFinite(position.height)) return null;
+    villageTerrainHeights.set(`${longitude},${latitude}`, position.height);
+    return position.height;
+  } catch (error) {
+    console.warn('Village terrain height unavailable:', error);
+    return null;
+  }
+}
+
+function flyToVillage3D(longitude, latitude, height, duration = 1.4) {
+  const target = Cesium.Cartesian3.fromDegrees(longitude, latitude, height);
   viewer.camera.cancelFlight();
-  viewer.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(longitude, latitude, terrainHeight + 3200),
-    orientation: { heading: 0, pitch: -Cesium.Math.PI_OVER_TWO, roll: 0 },
-    duration: 1.5
+  viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(target, 100), {
+    offset: new Cesium.HeadingPitchRange(Cesium.Math.toRadians(25), Cesium.Math.toRadians(-38), 2100),
+    duration
+  });
+}
+
+/** Centre a selected settlement on the always-3D Earth. */
+export function focusVillage(village) {
+  if (!viewer) return;
+  const location = villagePosition(village);
+  if (!location) return;
+  const { longitude, latitude } = location;
+  const request = ++focusRequest;
+  if (mapMode === '2D') {
+    viewer.camera.cancelFlight();
+    viewer.camera.flyTo({
+      destination: Cesium.Rectangle.fromDegrees(longitude - 0.012, latitude - 0.009,
+        longitude + 0.012, latitude + 0.009),
+      duration: 1.2
+    });
+    return;
+  }
+  const initialHeight = cachedTerrainHeight(longitude, latitude);
+  flyToVillage3D(longitude, latitude, initialHeight);
+  if (villageTerrainHeights.has(`${longitude},${latitude}`)) return;
+  sampleVillageTerrain(longitude, latitude).then(height => {
+    if (height === null || !viewer || viewer.isDestroyed() || request !== focusRequest) return;
+    if (Math.abs(height - initialHeight) > 25) flyToVillage3D(longitude, latitude, height, 0.6);
   });
 }
 
