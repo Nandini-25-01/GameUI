@@ -1158,7 +1158,7 @@
       transition: opacity 0.2s ease, max-height 0.3s ease;
     }
 
-    .hydro-map-card.collapsed, .deck-right-panel.collapsed, .floodplain-card.collapsed {
+    .hydro-map-card.collapsed, .deck-right-panel.collapsed, .floodplain-card.collapsed, .impact-card.collapsed {
       display: none !important;
     }
 
@@ -1191,6 +1191,28 @@
     .floodplain-villages button { text-align: left; padding: 7px 8px; border: 1px solid #334155; border-radius: 7px; color: #e2e8f0; background: #172438; cursor: pointer; font: inherit; font-size: 11px; }
     .floodplain-villages button:hover, .floodplain-villages button:focus-visible { border-color: #38bdf8; }
     .floodplain-villages small { display: block; color: #fda4af; margin-top: 2px; }
+
+    .map-dimension-switch { display: flex; gap: 6px; margin-bottom: 6px; }
+    .map-dimension-switch button { flex: 1; padding: 8px; border: 1px solid #475569; border-radius: 7px; background: #172438; color: #cbd5e1; cursor: pointer; }
+    .map-dimension-switch button[aria-pressed="true"] { background: #16445d; border-color: #38bdf8; color: #e0f2fe; }
+    .map-dimension-switch button:focus-visible, .fatality-village:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+    .map-dimension-status { font-size: 10px; color: #94a3b8; margin-bottom: 9px; }
+    .population-legend { border: 1px solid #334155; border-radius: 8px; padding: 9px; color: #cbd5e1; font-size: 11px; }
+    .population-legend-items { display: flex; align-items: flex-end; justify-content: space-around; gap: 6px; margin: 8px 0; }
+    .population-legend-item { display: inline-flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; }
+    .population-legend-item i { display: block; border-radius: 50%; background: #10b981; outline: 1px solid white; }
+    .impact-card { pointer-events: auto; padding: 16px; background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 14px; }
+    .impact-card h2 { font-size: 16px; margin: 0 0 5px; }
+    .impact-card p { font-size: 11px; color: #cbd5e1; line-height: 1.5; margin: 7px 0; }
+    .fatality-total { font: 800 32px monospace; color: #fb7185; }
+    .fatality-time { color: #cbd5e1; font-size: 11px; }
+    .fatality-chart { display: block; width: 100%; height: auto; background: #101c2c; border: 1px solid #334155; border-radius: 8px; margin: 10px 0; }
+    .fatality-village { display: block; width: 100%; padding: 10px; margin-top: 8px; background: #172438; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; text-align: left; cursor: pointer; }
+    .fatality-row-heading { display: flex; align-items: center; justify-content: space-between; }
+    .impact-count { color: #fda4af; }
+    .impact-track { display: block; background: #334155; border-radius: 9px; height: 7px; margin: 8px 0; overflow: hidden; }
+    .impact-fill { display: block; height: 100%; background: #fb7185; border-radius: 9px; }
+    .impact-detail { font-size: 10px; color: #94a3b8; }
     .side-tab-btn:disabled { opacity: .45; cursor: not-allowed; }
 
     .hydro-panel-header {
@@ -2067,11 +2089,17 @@
           <div class="pov-title">
             <span>Camera View</span>
           </div>
+          <div class="map-dimension-switch" role="group" aria-label="Map dimension">
+            <button type="button" data-map-dimension="3d" aria-pressed="true">3D terrain</button>
+            <button type="button" data-map-dimension="2d" aria-pressed="false">2D map</button>
+          </div>
+          <div class="map-dimension-status" id="mapDimensionStatus" role="status">3D terrain · drag to explore</div>
           <div class="camera-bar-grid">
             <button class="cam-btn btn-pov active" data-view="GATE_FLOW_POV">Gate</button>
             <button class="cam-btn btn-pov" data-view="DISTRICT_POV">Downstream</button>
             <button class="cam-btn btn-pov" data-view="CATCHMENT_POV">Catchment</button>
             <button class="cam-btn" data-view="OVERVIEW">Overview</button>
+            <button class="cam-btn" data-view="EAGLE_EYE_VILLAGES">Villages</button>
           </div>
         </div>
       </div>
@@ -2083,6 +2111,7 @@
           <button class="side-tab-btn active" id="tabShowMap" data-view="map" role="tab" aria-selected="true" aria-controls="hydroMapCard">Rainfall</button>
           <button class="side-tab-btn" id="tabShowVillages" data-view="villages" role="tab" aria-selected="false" aria-controls="settlementsCard">Settlements</button>
           <button class="side-tab-btn" id="tabShowFloodplain" data-view="floodplain" role="tab" aria-selected="false" aria-controls="floodplainCard" disabled>Floodplain</button>
+          <button class="side-tab-btn" id="tabShowImpact" data-view="impact" role="tab" aria-selected="false" aria-controls="impactCard">Impact</button>
         </div>
 
         <!-- Side Panel 1: Localized precipitation map -->
@@ -2160,6 +2189,19 @@
           <p>Saved footprint only. It has no arrival time or depth and does not change with the current run. A settlement centre outside blue does not mean the whole village is unaffected. Roads are for orientation; their flood passability is unknown.</p>
         </section>
 
+        <section class="impact-card collapsed" id="impactCard" role="tabpanel" aria-labelledby="tabShowImpact">
+          <h2>Fatalities visualisation</h2>
+          <p>Village population is sourced from Meta/CIESIN.</p>
+          <div id="impactValues">
+            <div class="fatality-total" id="fatalityTotal">0</div>
+            <div class="fatality-time" id="fatalityTime">Awaiting the gate decision</div>
+            <p>Simulation totals from the current run</p>
+            <canvas id="fatalityChart" class="fatality-chart" width="600" height="230" role="img" aria-label="Cumulative simulated fatalities"></canvas>
+            <div id="fatalityVillageList"></div>
+            <p>Red outlines mark villages with game-estimated fatalities. Dot area continues to represent population.</p>
+          </div>
+        </section>
+
         <!-- Side Panel 2: Downstream Village Status & Evacuation Routes -->
         <div class="deck-right-panel collapsed" id="settlementsCard" role="tabpanel" aria-labelledby="tabShowVillages">
           <div class="right-panel-title">
@@ -2182,6 +2224,7 @@
           <div class="village-list" id="villageStatusList">
             <!-- Populated by src/ui.js with live depth, casualty count, and shelter evacuation routes -->
           </div>
+          <div class="population-legend"><strong>Population-sized map markers</strong><div id="populationDotLegend" class="population-legend-items"></div><span>Dot area is proportional to population. Colours indicate the existing game status.</span></div>
           <details id="populationSourceNote" hidden style="font-size: 11px; line-height: 1.5; color: #cbd5e1; margin-top: 10px;">
             <summary>Population source: Meta / CIESIN estimates</summary>
             <p>HRSL v1.5.2 · approximately 30 m grid, summed within village boundaries.

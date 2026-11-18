@@ -1,5 +1,6 @@
 import { DAMS_DATA } from './dam.js';
 import { formatVillagePopulation, populationDescription } from './population.js';
+import { updateImpactVisuals } from './impactPanel.js';
 
 let callbacks = {};
 let selectedPreviewDam = null;
@@ -9,6 +10,30 @@ export function initUI(options) {
 
   renderDamSelectionModal();
   setupSimulationEventListeners();
+
+  document.querySelectorAll('[data-map-dimension]').forEach(button => {
+    if (button.dataset.initialized) return;
+    button.dataset.initialized = 'true';
+    button.addEventListener('click', () => {
+      const mode = callbacks.onMapDimensionChange?.(button.dataset.mapDimension);
+      if (!mode) return;
+      document.querySelectorAll('[data-map-dimension]').forEach(control => {
+        control.setAttribute('aria-pressed', String(control.dataset.mapDimension === mode));
+      });
+      const container = document.getElementById('cesiumContainer');
+      if (container) container.dataset.mapDimension = mode;
+      const status = document.getElementById('mapDimensionStatus');
+      if (status) status.textContent = mode === '3d' ? '3D terrain · drag to explore' : '2D map · overhead view';
+    });
+  });
+  const impactList = document.getElementById('fatalityVillageList');
+  if (impactList && !impactList.dataset.initialized) {
+    impactList.dataset.initialized = 'true';
+    impactList.addEventListener('click', event => {
+      const button = event.target.closest('button[data-village-id]');
+      if (button && impactList.contains(button)) callbacks.onVillageSelect?.(button.dataset.villageId);
+    });
+  }
 
   const villageList = document.getElementById('villageStatusList');
   if (villageList && !villageList.dataset.navigationInitialized) {
@@ -669,7 +694,7 @@ function showSidePanel(view) {
     button.setAttribute('aria-selected', String(active));
   }
   for (const [panelId, panelView] of [
-    ['hydroMapCard', 'map'], ['settlementsCard', 'villages'], ['floodplainCard', 'floodplain']
+    ['hydroMapCard', 'map'], ['settlementsCard', 'villages'], ['floodplainCard', 'floodplain'], ['impactCard', 'impact']
   ]) document.getElementById(panelId)?.classList.toggle('collapsed', panelView !== view);
 }
 
@@ -678,6 +703,7 @@ function showSidePanel(view) {
  */
 export function updateGameHUD(metrics) {
   if (!metrics) return;
+  updateImpactVisuals(metrics);
 
   const pauseRunBtn = document.getElementById('pauseRunBtn');
   if (pauseRunBtn) {
@@ -837,7 +863,7 @@ export function updateGameHUD(metrics) {
           </span>
           <span style="text-align: right;">
             <span class="v-depth" style="display: block;">${depthBadgeHtml}</span>
-            <span class="v-kills" style="display: block;">${v.casualties > 0 ? `💀 ${v.casualties.toLocaleString()}` : '0 loss'}</span>
+            <span class="v-kills" style="display: block;">Game est.: ${v.casualties.toLocaleString()}</span>
           </span>
       `;
       // Preserve the button during live updates so pointer clicks and keyboard

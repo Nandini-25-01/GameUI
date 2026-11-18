@@ -16,6 +16,8 @@ import { loadReservoirLayer, removeReservoirLayer } from './reservoir.js';
 import { loadCatchmentLayer, removeCatchmentLayer, toggleCatchmentVisibility } from './catchment.js';
 import { loadCatchmentGeometry } from './catchmentGeometry.js';
 import { loadRoadNetwork, removeRoadNetwork, setRoadNetworkVisible } from './roadNetwork.js';
+import { setMapDimension } from './mapDimension.js';
+import { resetImpactVisuals } from './impactPanel.js';
 import {
   initUI,
   setLandscapePreviewPlacement,
@@ -221,6 +223,7 @@ async function prepareDamPreview(dam) {
   cloudSystem?.setStormIntensity(0);
 
   simulation.reset(dam);
+  resetImpactVisuals();
   updateGameHUD(simulation.getMetrics());
 
   setRoadNetworkState({ available: false, loading: Boolean(dam.roadsGeoJson), visible: false });
@@ -317,6 +320,7 @@ async function startDamRun(dam) {
   rainSystem?.setIntensity(0);
 
   simulation.reset(dam);
+  resetImpactVisuals();
   updateGameHUD(simulation.getMetrics());
 
   if (viewer) {
@@ -446,6 +450,10 @@ async function bootstrap() {
       setCameraPreset(preset);
     },
 
+    onMapDimensionChange: (dimension) => {
+      return setMapDimension(viewer, dimension, currentDam?.coordinates);
+    },
+
     onVillageSelect: (id) => {
       const village = simulation?.villages.find(v => v.id === id);
       if (!village) return;
@@ -478,6 +486,7 @@ async function bootstrap() {
 
     onRestart: () => {
       if (simulation) simulation.reset(currentDam);
+      resetImpactVisuals();
       const restartedStormArea = assignRandomRunStormArea(currentDam);
       if (restartedStormArea) focusRunStormArea(restartedStormArea, false);
       
@@ -501,6 +510,7 @@ async function bootstrap() {
     },
 
     onBackToSelection: () => {
+      resetImpactVisuals();
       previewLoadVersion++;
       clearFloodplainView();
       stopSimulationLoop();
