@@ -1457,11 +1457,6 @@
       white-space: nowrap;
     }
 
-    @media (max-width: 1180px) {
-      .deck-left-panel { width: 340px; }
-      .deck-right-column { width: 350px; }
-    }
-
     /* Right Panel: Downstream Village Status (contained in deck-right-column) */
     .deck-right-panel {
       pointer-events: auto;
@@ -1911,24 +1906,113 @@
       transition: opacity 0.5s ease;
     }
 
-    /* Give the header, optional date row, and panels separate layout rows. */
-    .game-deck { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
-    .deck-top-bar, .deck-weather, .deck-actions { flex-wrap: wrap; gap: 8px; }
+    /* Keep the globe available while the controls fit the viewport. */
+    .game-deck {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(0, 1fr);
+      justify-content: stretch;
+      padding: clamp(10px, 1.4vw, 18px);
+      overflow: hidden;
+    }
+    .deck-top-bar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 12px;
+    }
     .deck-brand, .deck-weather, .deck-actions { min-width: 0; }
+    .deck-weather, .deck-actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
     .date-control-deck, .date-chip-group { flex-wrap: wrap; }
     .date-control-deck.hidden { display: none; }
-    .deck-main-area { height: 100%; margin-top: 0; min-height: 0; }
-    .deck-left-panel, .deck-right-column { max-height: 100%; overflow-y: auto; }
-    .preview-side-map { max-height: calc(100vh - 260px); overflow-y: auto; }
-    @media (max-width: 900px) {
-      .game-deck { display: block; overflow-y: auto; }
-      .deck-main-area { height: auto; flex: 0 0 auto; flex-direction: column; align-items: stretch; margin-top: 10px; }
-      .deck-left-panel, .deck-right-column { width: 100%; max-height: none; }
-      .deck-right-column { overflow: visible; }
+    .deck-main-area {
+      display: grid;
+      grid-template-columns: minmax(300px, min(30vw, 380px)) minmax(300px, min(30vw, 420px));
+      align-items: end;
+      height: 100%;
+      margin-top: 0;
+      min-height: 0;
     }
-    @media (max-width: 720px), (max-height: 650px) {
-      .landscape-preview { max-height: 48vh; overflow-y: auto; }
-      .preview-side-map { max-height: 36vh; overflow-y: auto; }
+    .deck-left-panel, .deck-right-column {
+      width: 100%;
+      min-width: 0;
+      max-height: 100%;
+      overflow-y: auto;
+    }
+    .preview-side-map {
+      max-height: calc(100dvh - 260px);
+      overflow-y: auto;
+    }
+    .pipeline-card, .gameover-card { max-height: calc(100dvh - 32px); overflow-y: auto; }
+    .modal-overlay, .gameover-modal, .pipeline-overlay { height: 100dvh; }
+    .modal-overlay { overflow-y: auto; }
+
+    @media (max-width: 1400px) {
+      .deck-top-bar { grid-template-columns: minmax(0, 1fr) auto; }
+      .deck-actions { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 1050px) {
+      .game-deck {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+      }
+      .deck-main-area {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        height: auto;
+        flex: 0 0 auto;
+        margin-top: clamp(110px, 24dvh, 240px);
+      }
+      .deck-left-panel, .deck-right-column { max-height: none; overflow: visible; }
+      .preview-side-map { max-height: 40dvh; }
+      .landscape-preview { max-height: 40dvh; overflow-y: auto; }
+    }
+
+    @media (max-width: 700px) {
+      .deck-top-bar { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
+      .deck-weather {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        justify-content: stretch;
+      }
+      .deck-actions {
+        grid-column: auto;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        justify-content: stretch;
+      }
+      .deck-actions > * { width: 100%; min-width: 0; }
+      .deck-main-area {
+        grid-template-columns: minmax(0, 1fr);
+        margin-top: clamp(80px, 18dvh, 160px);
+      }
+      .landscape-preview {
+        bottom: max(12px, env(safe-area-inset-bottom));
+        width: calc(100vw - 24px);
+        max-height: 44dvh;
+      }
+      .preview-side-map {
+        top: max(12px, env(safe-area-inset-top));
+        width: min(320px, calc(100vw - 24px));
+        max-height: 37dvh;
+      }
+      .modal-overlay, .gameover-modal, .pipeline-overlay { padding: 12px; }
+      .modal-header { padding: 18px; }
+      .dam-list { padding: 12px 18px; }
+      .dam-search-box { padding: 0 18px 12px; }
+      .pipeline-card, .gameover-card { padding: 18px; }
+    }
+
+    @media (max-height: 650px) and (min-width: 701px) {
+      .landscape-preview { bottom: 12px; max-height: 40dvh; overflow-y: auto; }
+      .preview-side-map { top: 12px; max-height: 40dvh; }
     }
   </style>
 </head>
@@ -2008,7 +2092,7 @@
         </div>
       </div>
 
-      <div class="deck-weather" style="display: flex; gap: 10px; align-items: center;">
+      <div class="deck-weather">
         <div class="weather-stat" id="observationStatBox">
           <span>⏳ Observation:</span> <b id="hudTimer">01:00</b>
         </div>
@@ -2019,7 +2103,7 @@
         <button class="radar-btn off" id="toggleCatchmentBtn" title="Toggle Catchment Boundary">🏞️ Catchment: OFF</button>
       </div>
 
-      <div class="deck-actions" style="display: flex; gap: 10px; align-items: center;">
+      <div class="deck-actions">
         <span style="color: white; font-size: 12px; font-weight: bold;">Simulate For:</span>
         <select id="durationSelect" class="control-btn" style="background: #1f2937; color: white; padding: 4px 8px; border: 1px solid #374151; border-radius: 4px; cursor: pointer;">
           <option value="4">4 Hours</option>

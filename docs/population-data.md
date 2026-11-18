@@ -83,6 +83,16 @@ npm run build
 node scripts/check-population-ui.mjs
 ```
 
+For Pyrefly checks across all Python scripts, add the Earth Engine dependency
+to this environment:
+
+```sh
+.venv-population/bin/pip install -r scripts/requirements-python.txt
+```
+
+The repository's `pyrefly.toml` points Pyrefly at
+`.venv-population/bin/python`.
+
 The browser check uses installed Google Chrome on macOS by default. Set
 `CHROME_PATH` to another installed Chrome executable when needed. It verifies
 the settlement UI independently of terrain loading and saves a panel screenshot

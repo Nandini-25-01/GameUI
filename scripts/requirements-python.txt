@@ -1,0 +1,2 @@
+-r requirements-population.txt
+earthengine-api==1.7.45

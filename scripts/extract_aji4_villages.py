@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+from rasterio.crs import CRS
 from rasterio.features import geometry_mask, geometry_window
 from shapely.geometry import box, shape
 
@@ -66,7 +67,7 @@ def main():
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
                       CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif', GDAL_HTTP_TIMEOUT='60'):
         with rasterio.open(args.raster) as src:
-            if src.crs != rasterio.crs.CRS.from_epsg(4326) or src.count != 1:
+            if src.crs != CRS.from_epsg(4326) or src.count != 1:
                 raise ValueError('Expected a single-band WGS84 population-count raster')
             if not np.allclose(src.res, [1 / 3600, 1 / 3600]):
                 raise ValueError('Expected native one-arcsecond HRSL resolution')
