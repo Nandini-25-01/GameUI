@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ranjit Sagar Dam - Spillway Operations & Flood Simulation</title>
+  <title>Dam Operations Training</title>
   <style>
     :root {
       --bg-dark: #070a13;
@@ -1207,6 +1207,7 @@
     .impact-card p { font-size: 11px; color: #cbd5e1; line-height: 1.5; margin: 7px 0; }
     .fatality-total { font: 800 32px monospace; color: #fb7185; }
     .fatality-time { color: #cbd5e1; font-size: 11px; }
+    .fatality-chart[hidden] { display: none !important; }
     .fatality-chart { display: block; width: 100%; height: auto; background: #101c2c; border: 1px solid #334155; border-radius: 8px; margin: 10px 0; }
     .fatality-village { display: block; width: 100%; padding: 10px; margin-top: 8px; background: #172438; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; text-align: left; cursor: pointer; }
     .fatality-row-heading { display: flex; align-items: center; justify-content: space-between; }
@@ -1587,13 +1588,16 @@
 
     .camera-bar-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 6px;
       margin-top: 2px;
     }
 
     .cam-btn {
-      padding: 7px 8px;
+      width: 100%;
+      min-height: 32px;
+      font-family: inherit;
+      padding: 7px 10px;
       font-size: 11px;
       font-weight: 600;
       background: rgba(255, 255, 255, 0.05);
@@ -2014,6 +2018,94 @@
       .landscape-preview { bottom: 12px; max-height: 40dvh; overflow-y: auto; }
       .preview-side-map { top: 12px; max-height: 40dvh; }
     }
+    /* Keep left-panel labels and readings within their existing card widths. */
+    .deck-left-panel > * { flex-shrink: 0; }
+    .deck-left-panel .gate-header { gap: 8px; }
+    .deck-left-panel .gate-title { line-height: 1.4; }
+    .deck-left-panel .knob-readout { max-width: 100%; }
+    .deck-left-panel .gate-value-badge { display: inline-block; max-width: 100%; line-height: 1.4; white-space: normal; }
+    .deck-left-panel .fill-bar-header { align-items: center; gap: 12px; line-height: 1.5; }
+    .deck-left-panel #hudWaterLevel { text-align: right; color: var(--text-main); }
+    .reservoir-storage-reading { font-size: 11px; color: var(--text-muted); line-height: 1.5; }
+    .deck-left-panel .telemetry-item { min-width: 0; gap: 6px; padding: 10px; }
+    .deck-left-panel .telemetry-label { line-height: 1.4; }
+    .deck-left-panel .telemetry-value { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+    .deck-left-panel .camera-controls { margin-top: auto; }
+    .game-deck[data-server-mode="true"] .deck-left-panel .score-card,
+    .game-deck[data-server-mode="true"] .reservoir-storage-reading,
+    .game-deck[data-server-mode="true"] .fill-bar-track { display: none; }
+
+    /* Settings follows the existing panel typography and neutral controls. */
+    .impact-card {
+      padding: 14px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+    .impact-card h2 { font: inherit; font-size: 13px; font-weight: 700; color: #fff; margin: 0 0 10px; }
+    .training-story { padding: 0; margin-bottom: 10px; color: var(--text-main); font-size: 11px; line-height: 1.5; }
+    .training-story label { display: block; margin: 10px 0 6px; color: var(--text-muted); font-size: 11px; font-weight: 500; }
+    .training-story select, .training-story button {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      max-width: 100%;
+      width: 100%;
+      padding: 6px 10px;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+    }
+    .training-story select { display: block; margin-top: 5px; }
+    .training-story select option { background: #111827; color: var(--text-main); }
+    .training-story button { cursor: pointer; }
+    .training-story button:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--primary); }
+    .training-story .training-clock { color: var(--text-muted); font-size: 10px; font-weight: 400; }
+    .training-story [hidden] { display: none; }
+    #exposureDetails summary { cursor: pointer; font-size: 11px; padding: 8px 0; color: #cbd5e1; }
+    #gateSettingsHint { font-size: 11px; color: #94a3b8; text-align: center; margin-top: 10px; }
+    @media (min-width: 1051px) {
+      .game-deck {
+        grid-template-rows: auto auto minmax(0, 1fr);
+        row-gap: 8px;
+        padding-bottom: 10px;
+      }
+      .deck-top-bar { grid-row: 1; }
+      .date-control-deck { grid-row: 2; }
+      .deck-main-area {
+        grid-row: 3;
+        grid-template-columns: repeat(2, minmax(300px, min(30vw, 380px)));
+        align-items: stretch;
+      }
+      .deck-right-column { height: 100%; min-height: 0; padding: 0; overflow: hidden; }
+      .deck-left-panel {
+        align-self: end;
+        justify-self: start;
+        width: min(100%, 340px);
+        height: auto;
+        min-height: 0;
+        max-height: calc(100% - 24px);
+        margin-bottom: 16px;
+        padding: 14px;
+        gap: 10px;
+      }
+      .deck-left-panel .camera-controls { margin-top: 0; }
+      .deck-side-tabs { flex: 0 0 auto; }
+      .deck-right-column > [role="tabpanel"] {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+      }
+      .game-deck[data-server-mode="true"] .deck-top-bar {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .game-deck[data-server-mode="true"] .deck-brand { flex: 1 1 auto; }
+      .game-deck[data-server-mode="true"] .deck-weather,
+      .game-deck[data-server-mode="true"] .deck-actions { flex: 0 0 auto; flex-wrap: nowrap; }
+    }
   </style>
 </head>
 <body>
@@ -2104,7 +2196,7 @@
       </div>
 
       <div class="deck-actions">
-        <span style="color: white; font-size: 12px; font-weight: bold;">Simulate For:</span>
+        <span id="durationLabel" style="color: white; font-size: 12px; font-weight: bold;">Simulate For:</span>
         <select id="durationSelect" class="control-btn" style="background: #1f2937; color: white; padding: 4px 8px; border: 1px solid #374151; border-radius: 4px; cursor: pointer;">
           <option value="4">4 Hours</option>
           <option value="8">8 Hours</option>
@@ -2136,6 +2228,13 @@
     <div class="deck-main-area">
       <!-- Left Panel: Spillway Controls, Telemetry & POVs -->
       <div class="deck-left-panel">
+        <div class="hydro-panel-header">
+          <div>
+            <div class="hydro-eyebrow">Dam operations</div>
+            <div class="hydro-panel-title" role="heading" aria-level="2">Spillway controls</div>
+          </div>
+        </div>
+
         <!-- Kill Count Score -->
         <div class="score-card">
           <div class="score-label">Downstream Casualties</div>
@@ -2157,6 +2256,7 @@
             </div>
           </div>
 
+          <p id="gateSettingsHint" hidden>Choose gate groups in Settings.</p>
           <div class="preset-group">
             <button class="preset-btn" data-val="0">0% (Closed)</button>
             <button class="preset-btn" data-val="25">25%</button>
@@ -2169,8 +2269,11 @@
         <!-- Reservoir Gauges -->
         <div class="fill-bar-container">
           <div class="fill-bar-header">
-            <span>Reservoir Level (<span id="hudWaterLevel">—</span>)</span>
-            <span><b id="hudFillPercent">—</b> <span id="reservoirFillReference">/ 100% Redline</span></span>
+            <span>Reservoir level</span>
+            <span id="hudWaterLevel">—</span>
+          </div>
+          <div class="reservoir-storage-reading">
+            <b id="hudFillPercent">—</b> <span id="reservoirFillReference">/ 100% Redline</span>
           </div>
           <div class="fill-bar-track">
             <div class="fill-bar-fill" id="reservoirFillBar"></div>
@@ -2193,7 +2296,7 @@
         </div>
 
         <!-- Camera Vantage POVs -->
-        <div>
+        <div class="camera-controls">
           <div class="pov-title">
             <span>Camera View</span>
           </div>
@@ -2215,7 +2318,7 @@
           <button class="side-tab-btn active" id="tabShowMap" data-view="map" role="tab" aria-selected="true" aria-controls="hydroMapCard">Rainfall</button>
           <button class="side-tab-btn" id="tabShowVillages" data-view="villages" role="tab" aria-selected="false" aria-controls="settlementsCard">Settlements</button>
           <button class="side-tab-btn" id="tabShowFloodplain" data-view="floodplain" role="tab" aria-selected="false" aria-controls="floodplainCard" disabled>Floodplain</button>
-          <button class="side-tab-btn" id="tabShowImpact" data-view="impact" role="tab" aria-selected="false" aria-controls="impactCard">Impact</button>
+          <button class="side-tab-btn" id="tabShowImpact" data-view="impact" role="tab" aria-selected="false" aria-controls="impactCard">Settings</button>
         </div>
 
         <!-- Side Panel 1: Localized precipitation map -->
@@ -2296,16 +2399,31 @@
         </section>
 
         <section class="impact-card collapsed" id="impactCard" role="tabpanel" aria-labelledby="tabShowImpact">
-          <h2>Fatalities visualisation</h2>
-          <p>Village population is sourced from Meta/CIESIN.</p>
-          <div id="impactValues">
-            <div class="fatality-total" id="fatalityTotal">0</div>
-            <div class="fatality-time" id="fatalityTime">Awaiting the gate decision</div>
-            <p>Simulation totals from the current run</p>
-            <canvas id="fatalityChart" class="fatality-chart" width="600" height="230" role="img" aria-label="Cumulative simulated fatalities"></canvas>
-            <div id="fatalityVillageList"></div>
-            <p>Red outlines mark villages with game-estimated fatalities. Dot area continues to represent population.</p>
-          </div>
+          <h2>Settings</h2>
+          <section id="trainingStory" hidden class="training-story" aria-label="Scenario settings">
+            <p id="trainingClock" class="training-clock"></p>
+            <label>Scenario <select id="trainingFlood"><option value="S303">S303 · HBV 50-year flood</option></select></label>
+            <button id="trainingNewRun" type="button">Load scenario</button>
+            <label>Gate groups <select id="trainingGateGroups"><option value="1">1 gate group</option><option value="2">2 gate groups</option><option value="3" selected>3 gate groups</option></select></label>
+            <p id="trainingMessage"></p>
+            <p id="trainingForecast"></p>
+            <canvas id="trainingForecastChart" width="440" height="160" style="width:100%;height:auto" role="img" aria-label="Prototype inflow forecast"></canvas>
+            <p class="source-note">Supplied model gate groups · experimental inflow forecast.</p>
+            <p id="trainingError" role="status" hidden></p>
+            <button id="trainingReconnect" type="button" hidden>Reconnect</button>
+          </section>
+          <details id="exposureDetails">
+            <summary>Population exposure</summary>
+            <p>Meta/CIESIN population estimates. Exposure is not fatalities.</p>
+            <div id="impactValues">
+              <div class="fatality-total" id="fatalityTotal">0</div>
+              <div class="fatality-time" id="fatalityTime">Awaiting the gate decision</div>
+              <p>Simulation totals from the current run</p>
+              <canvas id="fatalityChart" class="fatality-chart" width="600" height="230" role="img" aria-label="Cumulative simulated fatalities"></canvas>
+              <div id="fatalityVillageList"></div>
+              <p>Evacuation and fatalities are not modelled.</p>
+            </div>
+          </details>
         </section>
 
         <!-- Side Panel 2: Downstream Village Status & Evacuation Routes -->
@@ -2322,6 +2440,13 @@
             <p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a> · <a href="/data/aji4/roads.geojson" target="_blank" rel="noopener noreferrer">Road geometry</a> · <a href="/data/aji4/roads_graph.json" target="_blank" rel="noopener noreferrer">Network graph</a></p>
           </div>
 
+          <div id="populationGridControls" class="road-network-controls source-note" hidden>
+            <button id="togglePopulationGridBtn" type="button" aria-pressed="false" disabled>Show population distribution</button>
+            <p id="populationGridStatus" role="status"></p>
+            <p id="populationCellDetail" role="status">Enable the layer, then click a shaded cell to inspect it.</p>
+            <p>Each shaded square is a population cell, not a person. No flood or evacuation data is connected to this layer yet.</p>
+            <p><a href="/data/aji4/population-grid.geojson" target="_blank" rel="noopener noreferrer">Population cells and source information</a> · Meta/CIESIN CC BY 4.0 · DataMeet boundaries ODbL</p>
+          </div>
           <div class="evac-banner" id="evacBanner">
             <span>🛡️ Evacuation Routes Ready</span>
             <span style="font-size: 10px; font-weight: 700;">4 Safe Shelters</span>

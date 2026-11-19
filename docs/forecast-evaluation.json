@@ -1,0 +1,245 @@
+{
+  "method": "Leave one whole flood family out; 9 independent training events per fold",
+  "results": [
+    {
+      "heldOutFlood": "R004",
+      "asOfHour": 10,
+      "maeM3s": 3956.09,
+      "persistenceMaeM3s": 5346.2,
+      "peakErrorM3s": 10991.73,
+      "peakTimingErrorHours": 12.0
+    },
+    {
+      "heldOutFlood": "R004",
+      "asOfHour": 30,
+      "maeM3s": 7439.45,
+      "persistenceMaeM3s": 6404.88,
+      "peakErrorM3s": 16196.39,
+      "peakTimingErrorHours": 4.0
+    },
+    {
+      "heldOutFlood": "R004",
+      "asOfHour": 45,
+      "maeM3s": 11347.44,
+      "persistenceMaeM3s": 6665.03,
+      "peakErrorM3s": 24922.02,
+      "peakTimingErrorHours": 4.0
+    },
+    {
+      "heldOutFlood": "R026",
+      "asOfHour": 10,
+      "maeM3s": 3015.5,
+      "persistenceMaeM3s": 3450.35,
+      "peakErrorM3s": 711.73,
+      "peakTimingErrorHours": 12.0
+    },
+    {
+      "heldOutFlood": "R026",
+      "asOfHour": 30,
+      "maeM3s": 2769.05,
+      "persistenceMaeM3s": 4600.47,
+      "peakErrorM3s": 7021.07,
+      "peakTimingErrorHours": 4.0
+    },
+    {
+      "heldOutFlood": "R026",
+      "asOfHour": 45,
+      "maeM3s": 3446.28,
+      "persistenceMaeM3s": 5959.19,
+      "peakErrorM3s": 10097.98,
+      "peakTimingErrorHours": 4.0
+    },
+    {
+      "heldOutFlood": "R037",
+      "asOfHour": 10,
+      "maeM3s": 2292.73,
+      "persistenceMaeM3s": 4321.1,
+      "peakErrorM3s": 2815.94,
+      "peakTimingErrorHours": 14.0
+    },
+    {
+      "heldOutFlood": "R037",
+      "asOfHour": 30,
+      "maeM3s": 9611.41,
+      "persistenceMaeM3s": 4926.84,
+      "peakErrorM3s": 33639.7,
+      "peakTimingErrorHours": 17.0
+    },
+    {
+      "heldOutFlood": "R037",
+      "asOfHour": 45,
+      "maeM3s": 9891.23,
+      "persistenceMaeM3s": 3616.47,
+      "peakErrorM3s": 20951.55,
+      "peakTimingErrorHours": 12.0
+    },
+    {
+      "heldOutFlood": "R049",
+      "asOfHour": 10,
+      "maeM3s": 2618.0,
+      "persistenceMaeM3s": 1215.31,
+      "peakErrorM3s": 3291.37,
+      "peakTimingErrorHours": 11.0
+    },
+    {
+      "heldOutFlood": "R049",
+      "asOfHour": 30,
+      "maeM3s": 4609.69,
+      "persistenceMaeM3s": 1620.41,
+      "peakErrorM3s": 10677.47,
+      "peakTimingErrorHours": 0.0
+    },
+    {
+      "heldOutFlood": "R049",
+      "asOfHour": 45,
+      "maeM3s": 6283.35,
+      "persistenceMaeM3s": 2600.8,
+      "peakErrorM3s": 12911.56,
+      "peakTimingErrorHours": 4.0
+    },
+    {
+      "heldOutFlood": "R086",
+      "asOfHour": 10,
+      "maeM3s": 2826.44,
+      "persistenceMaeM3s": 2699.4,
+      "peakErrorM3s": 11198.03,
+      "peakTimingErrorHours": 11.0
+    },
+    {
+      "heldOutFlood": "R086",
+      "asOfHour": 30,
+      "maeM3s": 2502.86,
+      "persistenceMaeM3s": 3599.2,
+      "peakErrorM3s": 7278.3,
+      "peakTimingErrorHours": 3.0
+    },
+    {
+      "heldOutFlood": "R086",
+      "asOfHour": 45,
+      "maeM3s": 2933.99,
+      "persistenceMaeM3s": 4798.93,
+      "peakErrorM3s": 11848.9,
+      "peakTimingErrorHours": 4.0
+    },
+    {
+      "heldOutFlood": "S053",
+      "asOfHour": 10,
+      "maeM3s": 269.34,
+      "persistenceMaeM3s": 315.16,
+      "peakErrorM3s": 1663.23,
+      "peakTimingErrorHours": 0.0
+    },
+    {
+      "heldOutFlood": "S053",
+      "asOfHour": 30,
+      "maeM3s": 360.69,
+      "persistenceMaeM3s": 420.21,
+      "peakErrorM3s": 1667.59,
+      "peakTimingErrorHours": 0.0
+    },
+    {
+      "heldOutFlood": "S053",
+      "asOfHour": 45,
+      "maeM3s": 1715.35,
+      "persistenceMaeM3s": 353.74,
+      "peakErrorM3s": 3686.15,
+      "peakTimingErrorHours": 4.0
+    },
+    {
+      "heldOutFlood": "S156",
+      "asOfHour": 10,
+      "maeM3s": 150.12,
+      "persistenceMaeM3s": 477.09,
+      "peakErrorM3s": 290.88,
+      "peakTimingErrorHours": 0.0
+    },
+    {
+      "heldOutFlood": "S156",
+      "asOfHour": 30,
+      "maeM3s": 194.01,
+      "persistenceMaeM3s": 636.12,
+      "peakErrorM3s": 285.97,
+      "peakTimingErrorHours": 0.0
+    },
+    {
+      "heldOutFlood": "S156",
+      "asOfHour": 45,
+      "maeM3s": 420.12,
+      "persistenceMaeM3s": 848.16,
+      "peakErrorM3s": 1455.91,
+      "peakTimingErrorHours": 0.0
+    },
+    {
+      "heldOutFlood": "S303",
+      "asOfHour": 10,
+      "maeM3s": 264.24,
+      "persistenceMaeM3s": 554.29,
+      "peakErrorM3s": 1925.69,
+      "peakTimingErrorHours": 0.0
+    },
+    {
+      "heldOutFlood": "S303",
+      "asOfHour": 30,
+      "maeM3s": 352.89,
+      "persistenceMaeM3s": 739.05,
+      "peakErrorM3s": 1945.55,
+      "peakTimingErrorHours": 0.0
+    },
+    {
+      "heldOutFlood": "S303",
+      "asOfHour": 45,
+      "maeM3s": 425.87,
+      "persistenceMaeM3s": 985.4,
+      "peakErrorM3s": 1505.83,
+      "peakTimingErrorHours": 0.0
+    },
+    {
+      "heldOutFlood": "V028",
+      "asOfHour": 10,
+      "maeM3s": 3829.13,
+      "persistenceMaeM3s": 6771.1,
+      "peakErrorM3s": 17733.03,
+      "peakTimingErrorHours": 7.0
+    },
+    {
+      "heldOutFlood": "V028",
+      "asOfHour": 30,
+      "maeM3s": 5806.95,
+      "persistenceMaeM3s": 9028.13,
+      "peakErrorM3s": 15280.5,
+      "peakTimingErrorHours": 4.0
+    },
+    {
+      "heldOutFlood": "V028",
+      "asOfHour": 45,
+      "maeM3s": 8768.74,
+      "persistenceMaeM3s": 7498.35,
+      "peakErrorM3s": 20396.38,
+      "peakTimingErrorHours": 4.0
+    },
+    {
+      "heldOutFlood": "V043",
+      "asOfHour": 10,
+      "maeM3s": 1796.28,
+      "persistenceMaeM3s": 3428.25,
+      "peakErrorM3s": 8516.92,
+      "peakTimingErrorHours": 3.0
+    },
+    {
+      "heldOutFlood": "V043",
+      "asOfHour": 30,
+      "maeM3s": 2779.49,
+      "persistenceMaeM3s": 4479.46,
+      "peakErrorM3s": 6145.98,
+      "peakTimingErrorHours": 8.0
+    },
+    {
+      "heldOutFlood": "V043",
+      "asOfHour": 45,
+      "maeM3s": 2578.76,
+      "persistenceMaeM3s": 3350.98,
+      "peakErrorM3s": 6961.71,
+      "peakTimingErrorHours": 2.0
+    }
+  ]
+}

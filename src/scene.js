@@ -458,6 +458,9 @@ export function updateVillageMarkers(villages) {
     if (v.status === "FLOODED") {
       entity.point.color = Cesium.Color.fromCssColorString('#ef4444');
       entity.label.text = `🚨 ${v.name} [FLOODED]`;
+    } else if (v.status === "UNKNOWN") {
+      entity.point.color = Cesium.Color.fromCssColorString('#94a3b8');
+      entity.label.text = `${v.name} [COVERAGE INCOMPLETE]`;
     } else if (v.status === "WARNING") {
       entity.point.color = Cesium.Color.fromCssColorString('#f59e0b');
       entity.label.text = `⚠️ ${v.name} [WARNING]\nDepth: ${v.floodDepth}m`;

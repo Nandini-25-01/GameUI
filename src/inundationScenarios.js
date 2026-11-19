@@ -68,6 +68,9 @@ function weightedHydrographs(items) {
 }
 
 function updateTimeControls(state) {
+  el('floodTimeSlider').disabled = Boolean(state.metrics?.serverState);
+  const timeLabel = el('floodTimeControls').querySelector('label');
+  if (timeLabel) timeLabel.textContent = state.metrics?.serverState ? 'Reference scenario time' : 'Estimated flood time';
   el('floodTimeSlider').value = state.frame;
   el('floodTimeHour').textContent = `Hour ${(state.frame * state.manifest.time_step_hours).toFixed(1)}`;
   el('floodFollowBtn').textContent = state.followRun ? 'Following run' : 'Follow run';
@@ -75,7 +78,7 @@ function updateTimeControls(state) {
   const row = state.hydro?.[state.frame];
   const current = state.renderedKey === `${state.plan?.key}@${state.frame}`;
   el('floodTimeSummary').textContent = row && current
-    ? `Estimated inflow ${Math.round(row.reservoir_inflow_m3s).toLocaleString()} m³/s · release ${Math.round(row.dam_release_m3s).toLocaleString()} m³/s${state.plan?.flowClamped ? ' · inflow beyond supplied range' : ''}`
+    ? `Scenario inflow ${Math.round(row.reservoir_inflow_m3s).toLocaleString()} m³/s · release ${Math.round(row.dam_release_m3s).toLocaleString()} m³/s${state.plan?.flowClamped ? ' · inflow beyond supplied range' : ''}`
     : 'Calculating flood estimate…';
   drawHydrograph(state);
 }
@@ -132,6 +135,7 @@ function showImage(state, image) {
   }
   state.entity.show = true;
   setFloodplainFrame(image, state.manifest.rectangle_degrees);
+  if (state.metrics?.serverState) el('floodplainStatus').textContent = `Supplied HEC-RAS scenario ${state.metrics.serverState.scenarioId} · model hour ${(state.frame * .5).toFixed(1)}`;
   state.viewer.scene.requestRender();
 }
 
@@ -174,7 +178,10 @@ export function updateInundationLayer(metrics) {
   if (!state) return;
   state.metrics = metrics;
   if (!state.manifest || !state.paths) return;
-  const plan = planInundationEstimate(state.manifest, metrics);
+  const reference = metrics.serverState;
+  const exact = reference && state.manifest.scenarios.find(s => s.id === reference.scenarioId);
+  const plan = reference ? (exact ? { cases: [{ scenario: exact, weight: 1 }], key: exact.id, flowClamped: false } : null)
+    : planInundationEstimate(state.manifest, metrics);
   if (!plan) {
     if (!state.plan) return;
     state.request++;
@@ -189,7 +196,8 @@ export function updateInundationLayer(metrics) {
   const elapsed = metrics.elapsedSecondsPrecise ?? metrics.elapsedSeconds ?? 0;
   const target = Math.min(state.manifest.n_frames - 1, Math.max(state.manifest.recommended_start_frame,
     Math.round((state.manifest.recommended_start_hour + elapsed) / state.manifest.time_step_hours)));
-  if (state.followRun) state.frame = target;
+  if (reference) state.followRun = true;
+  if (state.followRun) state.frame = reference ? reference.frame : target;
   const planChanged = plan.key !== state.plan?.key || plan.flowClamped !== state.plan?.flowClamped;
   if (planChanged) {
     state.plan = plan;
@@ -223,6 +231,7 @@ export async function loadInundationLayer(viewer, dam) {
   };
   active = state;
   el('floodTimeSlider').oninput = event => {
+    if (state.metrics?.serverState) return;
     state.followRun = false;
     state.frame = Number(event.target.value);
     updateTimeControls(state);

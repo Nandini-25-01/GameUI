@@ -1,3 +1,8 @@
+> Aji 4 now uses the Python training flow described in
+> [Python game API](python-game-api.md). Its Impact panel shows population
+> exposure; fatalities are not modelled. The legacy casualty description below
+> applies to the other dam scenarios.
+
 # Village terrain, population markers and impact visualisation
 
 During a run, use **Camera View → 2D map / 3D terrain**. The switch keeps the

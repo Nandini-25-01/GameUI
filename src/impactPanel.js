@@ -1,3 +1,4 @@
+import { renderExposure } from './trainingStory.js';
 import { FatalityHistory, maximumPopulation, populationDotDiameter, villageImpact } from './villageVisuals.js';
 
 let history = new FatalityHistory();
@@ -34,6 +35,8 @@ export function updatePopulationLegend(villages) {
 
 export function updateImpactVisuals(metrics) {
   const villages = metrics.villages || [];
+  if (renderExposure(metrics)) { updatePopulationLegend(villages); return; }
+  const chart = document.getElementById('fatalityChart'); if (chart) chart.hidden = false;
   updatePopulationLegend(villages);
   const impacts = villages.map(villageImpact);
   const total = impacts.reduce((sum, v) => sum + v.fatalities, 0);

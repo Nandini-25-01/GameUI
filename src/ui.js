@@ -1,3 +1,4 @@
+import { updateTrainingStory, renderTrainingDebrief } from './trainingStory.js';
 import { DAMS_DATA } from './dam.js';
 import { formatVillagePopulation, populationDescription } from './population.js';
 import { updateImpactVisuals } from './impactPanel.js';
@@ -447,7 +448,7 @@ function setupSimulationEventListeners() {
       previewRainBtn.disabled = false;
       if (previewChangeDamBtn) previewChangeDamBtn.disabled = false;
       previewStartBtn.textContent = 'Start run';
-      setLandscapePreviewStatus('The run could not start. Please try again.', 'error');
+      setLandscapePreviewStatus(`The run could not start: ${error.message}. Check the Python backend on localhost:8000.`, 'error');
     }
   });
 
@@ -692,6 +693,7 @@ function showSidePanel(view) {
  */
 export function updateGameHUD(metrics) {
   if (!metrics) return;
+  updateTrainingStory(metrics);
   updateImpactVisuals(metrics);
 
   const pauseRunBtn = document.getElementById('pauseRunBtn');
@@ -712,7 +714,7 @@ export function updateGameHUD(metrics) {
         <p>FRL ${p.fullReservoirLevelM.toFixed(2)} m · spillway crest ${p.spillwayCrestLevelM.toFixed(2)} m · dam top ${p.damTopLevelM.toFixed(2)} m.</p>
         <p>${p.gateCount} gates, each ${p.gateWidthM} × ${p.gateHeightM.toFixed(2)} m. Design maximum discharge ${p.designSpillwayCapacityM3s.toLocaleString()} m³/s.</p>
         <p>Gross storage ${p.grossStorageMcm} MCM; live storage ${p.liveStorageMcm} MCM (state report). CWC lists different capacities; owner confirmation pending.</p>
-        <p>Level–storage and gate-discharge curves are pending. The starting condition is a 75% live-storage game scenario; reservoir/gate response remains approximate.</p>
+        <p>Level–storage and gate-discharge curves are pending. ${metrics.serverState ? 'This run uses supplied HEC-RAS initial conditions. Reservoir level/storage outputs are not supplied; the 75% proxy is not used for its outcomes.' : 'The starting condition is a 75% live-storage game scenario; reservoir/gate response remains approximate.'}</p>
         <p><a href="${sources.gujaratFlood2022.url}#page=46" target="_blank" rel="noopener noreferrer">Official gate/level table, PDF page 46</a> · <a href="${sources.gujaratStorage2025.url}" target="_blank" rel="noopener noreferrer">State storage report</a> · <a href="/data/aji4/dam_parameters.json" target="_blank" rel="noopener noreferrer">All parameters and source notes</a></p>`;
     }
   }
@@ -720,7 +722,7 @@ export function updateGameHUD(metrics) {
   // 1. Kill Count Score
   const killCountEl = document.getElementById('totalKillCount');
   if (killCountEl) {
-    killCountEl.innerText = metrics.totalKillCount.toLocaleString();
+    killCountEl.innerText = metrics.serverState ? Math.round(metrics.serverState.exposedPopulation).toLocaleString('en-IN') : metrics.totalKillCount.toLocaleString();
     if (metrics.totalKillCount > 0) {
       killCountEl.classList.add('pulsing');
     } else {
@@ -777,6 +779,15 @@ export function updateGameHUD(metrics) {
       rainEl.innerText = `${metrics.rainIntensity} mm/h`;
     }
   }
+  if (metrics.serverState) {
+    if (waterLevelEl) waterLevelEl.textContent = 'Not supplied';
+    if (fillPercentText) fillPercentText.textContent = '—';
+    if (fillReference) fillReference.textContent = 'level/storage not modelled';
+    if (storageValue) storageValue.textContent = '';
+    if (gatePercentDisplay) gatePercentDisplay.textContent = `${metrics.serverState.gateGroups} ${metrics.serverState.gateGroups === 1 ? 'group' : 'groups'}`;
+    if (gateFlowDisplay) { gateFlowDisplay.textContent = `${Math.round(metrics.outflow).toLocaleString()} m³/s`; gateFlowDisplay.title = 'Release from supplied HEC-RAS scenario'; }
+    if (rainEl) rainEl.textContent = 'Scenario context';
+  }
   if (timerEl) {
     // If we're in the observation phase, show the countdown
     if (metrics.gamePhase === 'OBSERVATION') {
@@ -826,10 +837,10 @@ export function updateGameHUD(metrics) {
           depthBadgeHtml = `<span style="color: #f87171; font-weight:700;">🚨 ${v.floodDepth}m (Critical)</span>`;
         }
       } else {
-        depthBadgeHtml = `<span style="color: #6ee7b7;">Safe (${v.distanceKm}km)</span>`;
+        depthBadgeHtml = `<span style="color: #6ee7b7;">${metrics.serverState ? (v.unknownPopulation ? 'Coverage incomplete' : 'No exposure ≥ 0.1 m') : `Safe (${v.distanceKm}km)`}</span>`;
       }
 
-      const evacRouteText = v.status === 'FLOODED' 
+      const evacRouteText = metrics.serverState ? '<span style="font-size:10px;">Evacuation not modelled</span>' : v.status === 'FLOODED'
         ? `<span style="color: #fca5a5; font-size: 10px;">🏃 Evacuating to High Shelter</span>`
         : v.status === 'WARNING'
         ? `<span style="color: #fde047; font-size: 10px;">⚠️ Route on Alert</span>`
@@ -852,7 +863,7 @@ export function updateGameHUD(metrics) {
           </span>
           <span style="text-align: right;">
             <span class="v-depth" style="display: block;">${depthBadgeHtml}</span>
-            <span class="v-kills" style="display: block;">Game est.: ${v.casualties.toLocaleString()}</span>
+            <span class="v-kills" style="display: block;">${metrics.serverState ? 'Fatalities' : 'Game est.'}: ${v.casualties === null ? 'Not modelled' : v.casualties.toLocaleString()}</span>
           </span>
       `;
       // Preserve the button during live updates so pointer clicks and keyboard
@@ -865,12 +876,20 @@ export function updateGameHUD(metrics) {
   }
 
   // 6. Game Over Modal Trigger
+  if (metrics.serverState && evacBanner) {
+    evacBanner.textContent = 'Roads mapped · shelters and evacuation not yet verified';
+  }
+  if (metrics.serverState) {
+    const button = document.getElementById('executeBtn');
+    if (button) { button.disabled = metrics.gamePhase !== 'OBSERVATION' || Boolean(metrics.serverError); button.textContent = metrics.gamePhase === 'OBSERVATION' ? 'Execute gate decision' : 'Decision locked'; }
+  }
   if (metrics.isGameOver) {
     showGameOverModal(metrics);
   }
 }
 
 function showGameOverModal(metrics) {
+  if (renderTrainingDebrief(metrics)) return;
   const modal = document.getElementById('gameOverModal');
   if (!modal || !modal.classList.contains('hidden')) return;
 

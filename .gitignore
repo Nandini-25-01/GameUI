@@ -8,3 +8,5 @@ __pycache__/
 *.local
 public/data/inundation/
 *.blend
+
+.venv-game/

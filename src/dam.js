@@ -27,6 +27,7 @@ export const DAMS_DATA = [
     },
     parameters: aji4Parameters,
     roadsGeoJson: '/data/aji4/roads.geojson',
+    populationGridUrl: '/data/aji4/population-grid.geojson',
     roadsSummaryJson: '/data/aji4/roads_summary.json',
     roadsGraphJson: '/data/aji4/roads_graph.json',
     reservoirGeoJson: "/data/reservoir/reservoir.geojson",

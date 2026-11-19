@@ -13,12 +13,15 @@ import {
   setAtmosphericCondition
 } from './scene.js';
 import { Dam3DStructure } from './gates.js';
+import { ServerSimulation } from './serverSimulation.js';
+import { initTrainingStory, trainingFlood } from './trainingStory.js';
 import { DamSimulation } from './simulation.js';
 import { VolumetricRainSystem } from './weather.js';
 import { loadReservoirLayer, removeReservoirLayer } from './reservoir.js';
 import { loadCatchmentLayer, removeCatchmentLayer, toggleCatchmentVisibility } from './catchment.js';
 import { loadCatchmentGeometry } from './catchmentGeometry.js';
 import { loadRoadNetwork, removeRoadNetwork, setRoadNetworkVisible } from './roadNetwork.js';
+import { loadPopulationGrid, clearPopulationGrid } from './populationGrid.js';
 import { resetImpactVisuals } from './impactPanel.js';
 import {
   initUI,
@@ -237,6 +240,7 @@ function placePreviewRain(longitude, latitude) {
 async function prepareDamPreview(dam) {
   const loadVersion = ++previewLoadVersion;
   clearInundationLayer();
+  clearPopulationGrid(viewer);
   currentDam = dam;
   setActiveDam(dam);
   setMapMode('3D', { instant: true, preserveView: false });
@@ -254,6 +258,7 @@ async function prepareDamPreview(dam) {
   setAtmosphericCondition(0);
   cloudSystem?.setStormIntensity(0);
 
+  if (simulation?.serverMode) { simulation.dispose(); simulation = new DamSimulation(); }
   simulation.reset(dam);
   resetImpactVisuals();
   updateGameHUD(simulation.getMetrics());
@@ -381,26 +386,33 @@ async function loadPreviewInflowProjection(version) {
 }
 
 async function startDamRun(dam) {
+  simulation?.dispose?.();
+  if (dam.id === 'aji4') {
+    await initTrainingStory();
+    simulation = await ServerSimulation.create(dam, trainingFlood());
+    document.getElementById('gameOverModal').classList.add('hidden');
+  } else simulation = new DamSimulation();
   setPreviewRainPlacement(false);
   destroyPreviewRainMap();
   clearPreviewRainMarker();
   rainSystem?.setIntensity(0);
 
-  simulation.reset(dam);
+  if (!simulation.serverMode) simulation.reset(dam);
   resetImpactVisuals();
   updateGameHUD(simulation.getMetrics());
 
   if (viewer) {
     try {
       waterFlowEffects?.destroy();
-      waterFlowEffects = new WaterFlowEffects(viewer);
-      waterFlowEffects.init(simulation.villages);
+      waterFlowEffects = simulation.serverMode ? null : new WaterFlowEffects(viewer);
+      waterFlowEffects?.init(simulation.villages);
     } catch (error) {
       console.warn('WaterFlowEffects init non-fatal warning:', error);
     }
   }
 
   setupVillageMarkers(simulation.villages);
+  await loadPopulationGrid(viewer, dam);
   loadFloodplainView(dam, id => {
     const village = simulation?.villages.find(item => item.id === id);
     if (village) focusVillage(village);
@@ -411,7 +423,7 @@ async function startDamRun(dam) {
   await initHydroMapPanel(dam, {
     onRainAreaFocus: (area) => focusRunStormArea(area)
   });
-  const activeStormArea = assignRandomRunStormArea(dam);
+  const activeStormArea = simulation.serverMode && runStormArea ? runStormArea : assignRandomRunStormArea(dam);
   if (activeStormArea) {
     focusRunStormArea(activeStormArea, false);
   } else {
@@ -478,6 +490,15 @@ async function bootstrap() {
     window.cloudSystem = cloudSystem;   // console: window.cloudSystem
   }
 
+  document.getElementById('trainingGateGroups').addEventListener('change', event => simulation?.chooseGroups?.(Number(event.target.value)));
+  document.getElementById('trainingNewRun').addEventListener('click', async event => {
+    event.target.disabled = true;
+    try { await startDamRun(currentDam); } catch (error) { showToast(`Backend unavailable: ${error.message}`); }
+    finally { event.target.disabled = false; }
+  });
+  document.getElementById('trainingReconnect').addEventListener('click', async () => {
+    try { await simulation?.reconnect?.(); } catch (error) { showToast(error.message); }
+  });
   // 7. Initialize UI with Game event hooks
   initUI({
     onPreviewDam: prepareDamPreview,
@@ -559,7 +580,11 @@ async function bootstrap() {
       }
     },
 
-    onRestart: () => {
+    onRestart: async () => {
+      if (currentDam?.id === 'aji4') {
+        try { await startDamRun(currentDam); } catch (error) { showToast(`Backend unavailable: ${error.message}`); }
+        return;
+      }
       if (simulation) simulation.reset(currentDam);
       resetImpactVisuals();
       const restartedStormArea = assignRandomRunStormArea(currentDam);
@@ -585,6 +610,7 @@ async function bootstrap() {
     },
 
     onBackToSelection: () => {
+      simulation?.dispose?.();
       resetImpactVisuals();
       previewLoadVersion++;
       setMapMode('3D', { instant: true, preserveView: false });
@@ -616,6 +642,7 @@ async function bootstrap() {
         waterFlowEffects = null;
       }
       setupVillageMarkers([]);
+      clearPopulationGrid(viewer);
       removeRoadNetwork(viewer);
       setRoadNetworkState({ available: false, visible: false });
       if (viewer) {
@@ -713,6 +740,7 @@ function startSimulationLoop() {
       // 1. Advance hydraulic mass balance
       simulation.update(dtSeconds);
       const metrics = simulation.getMetrics();
+      if (metrics.serverState && dam3D) dam3D.setGateOpening(metrics.gatePercent);
       updateInundationLayer(metrics);
 
       // 2. Sync stormState, clouds, and lightning with simulation rain
