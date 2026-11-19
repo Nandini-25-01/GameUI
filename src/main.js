@@ -400,6 +400,7 @@ async function startDamRun(dam) {
   if (!simulation.serverMode) simulation.reset(dam);
   resetImpactVisuals();
   updateGameHUD(simulation.getMetrics());
+  if (simulation.serverMode) document.getElementById('tabShowImpact').click();
 
   if (viewer) {
     try {
@@ -490,7 +491,6 @@ async function bootstrap() {
     window.cloudSystem = cloudSystem;   // console: window.cloudSystem
   }
 
-  document.getElementById('trainingGateGroups').addEventListener('change', event => simulation?.chooseGroups?.(Number(event.target.value)));
   document.getElementById('trainingNewRun').addEventListener('click', async event => {
     event.target.disabled = true;
     try { await startDamRun(currentDam); } catch (error) { showToast(`Backend unavailable: ${error.message}`); }
@@ -533,7 +533,7 @@ async function bootstrap() {
       if (simulation) {
         simulation.setGateOpening(percent);
       }
-      if (dam3D) {
+      if (dam3D && !simulation?.serverMode) {
         dam3D.setGateOpening(percent);
       }
       return simulation?.computeGateOutflow();

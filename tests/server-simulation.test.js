@@ -62,3 +62,32 @@ test('leaving a run prevents an old response from replacing the current client s
   resolveRequest(response({state:state(1)})); await pending;
   assert.equal(simulation.state.version, 0);
 });
+
+test('the operator knob snaps to three supported settings and locks immediately on execution', async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const simulation = new ServerSimulation(dam);
+  simulation.runId='knob-test'; simulation.state={...state(0),gateGroups:3}; simulation.selectedGateGroups=3;
+  simulation.setGateOpening(0);
+  assert.equal(simulation.pendingAction.gateGroups,1);
+  simulation.setGateOpening(49);
+  assert.equal(simulation.pendingAction.gateGroups,2);
+  simulation.setGateOpening(100);
+  assert.equal(simulation.pendingAction.gateGroups,3);
+  simulation.setGateOpening(NaN);
+  assert.equal(simulation.pendingAction.gateGroups,3);
+  simulation.setGateOpening(0);
+  simulation.executeDecision();
+  simulation.setGateOpening(100);
+  assert.equal(simulation.selectedGateGroups,1);
+  assert.deepEqual(simulation.pendingAction,{gateGroups:1,execute:true});
+  globalThis.fetch = async (url, options) => {
+    const request=JSON.parse(options.body);
+    assert.equal(request.action.gateGroups,1);
+    assert.equal(request.action.execute,true);
+    return response({state:{...state(1),gateGroups:1,phase:'RESOLUTION'}});
+  };
+  await simulation.flush();
+  simulation.setGateOpening(100);
+  assert.deepEqual(simulation.pendingAction,{});
+  assert.equal(simulation.state.gateGroups,1);
+});

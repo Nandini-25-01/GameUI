@@ -23,12 +23,14 @@ export class ServerSimulation extends DamSimulation {
     instance.runId = result.runId;
     instance.forecast = result.forecast;
     instance.state = result.state;
+    instance.selectedGateGroups = result.state.gateGroups;
     return instance;
   }
   constructor(dam) {
     super(); super.reset(dam);
     this.serverMode = true; this.state = null; this.pendingAction = {};
     this.pendingSeconds = 0; this.inFlight = false; this.disposed = false; this.error = null;
+    this.selectedGateGroups = null; this.decisionLocked = false;
   }
   dispose() { this.disposed = true; }
   reset(dam) { super.reset(dam); } // Constructor compatibility; replay creates a fresh run.
@@ -56,12 +58,20 @@ export class ServerSimulation extends DamSimulation {
     if (this.inFlight) return;
     const result = await gameRequest(`/runs/${this.runId}`);
     this.state = result.state; this.error = null; this.pendingAction = {}; this.pendingSeconds = 0;
+    this.selectedGateGroups = result.state.gateGroups;
+    this.decisionLocked = result.state.phase !== 'OBSERVATION';
   }
   chooseGroups(groups) {
-    if (this.state.phase !== 'OBSERVATION') return;
+    if (this.state.phase !== 'OBSERVATION' || this.decisionLocked || this.error) return;
+    if (![1, 2, 3].includes(Number(groups))) return;
+    this.selectedGateGroups = Number(groups);
     this.pendingAction.gateGroups = Number(groups);
   }
-  setGateOpening() {} // Percentage controls do not correspond to supplied model groups.
+  setGateOpening(percent) {
+    if (!Number.isFinite(percent)) return;
+    // Dial position is not a physical opening percentage: three supported stops.
+    this.chooseGroups(1 + Math.round(Math.max(0, Math.min(100, percent)) / 50));
+  }
   computeGateOutflow() { return this.state?.releaseM3s ?? 0; }
   setHistoricalPrecipitation() {} // Rainfall visuals do not alter the reference hydrograph.
   clearHistoricalPrecipitation() {}
@@ -71,11 +81,19 @@ export class ServerSimulation extends DamSimulation {
     this.pendingAction.paused = paused;
     return paused;
   }
-  executeDecision() { if (!this.error) this.pendingAction.execute = true; }
+  executeDecision() {
+    if (!this.error && this.state?.phase === 'OBSERVATION' && !this.decisionLocked) {
+      this.decisionLocked = true; this.pendingAction.execute = true;
+    }
+  }
   getMetrics() {
     if (!this.state) return super.getMetrics();
     const s = this.state;
+    const selected = this.selectedGateGroups ?? s.gateGroups;
     return { ...super.getMetrics(), serverState: s, forecast: this.forecast, serverError: this.error,
+      selectedGateGroups: selected, knobPercent: (selected - 1) * 50,
+      knobLocked: this.decisionLocked || s.phase !== 'OBSERVATION' || Boolean(this.error),
+      gateSelectionPending: selected !== s.gateGroups,
       gamePhase: s.phase === 'DEBRIEF' ? 'RESOLUTION' : s.phase,
       isGameOver: s.phase === 'DEBRIEF', gameResult: 'complete', damBreached: false,
       gatePercent: s.gateGroups * 100 / 3, inflow: s.inflowM3s, outflow: s.releaseM3s,

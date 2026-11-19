@@ -8,6 +8,7 @@ export function resetImpactVisuals() {
   history.reset(); previousKey = ''; previousLegendKey = '';
   const list = document.getElementById('fatalityVillageList');
   list?.replaceChildren();
+  if (list) delete list.dataset.exposureKey;
   const total = document.getElementById('fatalityTotal');
   if (total) total.textContent = '0';
   drawHistory(history.samples);
@@ -37,6 +38,7 @@ export function updateImpactVisuals(metrics) {
   const villages = metrics.villages || [];
   if (renderExposure(metrics)) { updatePopulationLegend(villages); return; }
   const chart = document.getElementById('fatalityChart'); if (chart) chart.hidden = false;
+  const values = document.getElementById('impactValues'); if (values) values.style.display = '';
   updatePopulationLegend(villages);
   const impacts = villages.map(villageImpact);
   const total = impacts.reduce((sum, v) => sum + v.fatalities, 0);

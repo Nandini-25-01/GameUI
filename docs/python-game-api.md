@@ -33,9 +33,12 @@ hydraulic assets at `/api/aji4/`; these are not a live hydraulic solver.
    following the package recommendation to omit the startup burst. Residual
    startup water is still present and may already expose population.
 2. Observe: the model stays at hour 10 for a 60-second decision window. Inspect
-   the prototype forecast and population layer. Choose 1, 2 or 3 supplied gate
-   groups; these are not physical percentages of Aji IV's 57 gates.
-3. Decide: Execute locks the gate group for the whole reference scenario.
+   the prototype forecast in Settings and turn the knob on the left. The dial
+   snaps to Setting 1, 2 or 3 (keyboard arrows/Home/End also work). These select
+   the supplied one-, two-, or three-group model runs, not physical opening
+   percentages of Aji IV's 57 gates. The exact physical group mapping still
+   requires confirmation. Gate choice is no longer a separate Settings dropdown.
+3. Decide: Execute locks the knob immediately for the whole reference scenario.
    Changing flood event requires a new run. Arbitrary mid-event switching,
    zero-group operation and gate-head calculations are not modelled.
 4. Consequences: hours 10–90 play in 30 seconds, from a single Python clock.
@@ -44,6 +47,12 @@ hydraulic assets at `/api/aji4/`; these are not a live hydraulic solver.
 5. Debrief: compare peak simultaneous exposure under all three fixed-group runs
    for the same event. This is not a recommended operating choice or a combined
    reservoir-safety/evacuation score.
+
+Settings uses plain event names; the source IDs and gate-group explanation are
+shown as a permanent **Gate settings** note. Village impacts appear after the
+decision as neutral telemetry cards. They count estimated residents in flooded
+cells, not deaths. The initial inflow forecast is operator information; the
+reference HEC-RAS scenario still determines the result.
 
 Aji 4 bypasses the old JavaScript flood/death/reservoir equations. Generated
 shelters, evacuation lines and village flood cylinders are not initialized in

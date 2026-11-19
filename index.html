@@ -2023,6 +2023,7 @@
     .deck-left-panel .gate-header { gap: 8px; }
     .deck-left-panel .gate-title { line-height: 1.4; }
     .deck-left-panel .knob-readout { max-width: 100%; }
+    .deck-left-panel .knob-wrapper { margin: 6px 0; gap: 10px; }
     .deck-left-panel .gate-value-badge { display: inline-block; max-width: 100%; line-height: 1.4; white-space: normal; }
     .deck-left-panel .fill-bar-header { align-items: center; gap: 12px; line-height: 1.5; }
     .deck-left-panel #hudWaterLevel { text-align: right; color: var(--text-main); }
@@ -2034,6 +2035,18 @@
     .game-deck[data-server-mode="true"] .deck-left-panel .score-card,
     .game-deck[data-server-mode="true"] .reservoir-storage-reading,
     .game-deck[data-server-mode="true"] .fill-bar-track { display: none; }
+
+    .knob-dial:focus-visible { outline: 2px solid var(--primary); outline-offset: 5px; }
+    .knob-dial[aria-disabled="true"] { cursor: default; }
+    .training-forecast-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+    .training-exposure-total { margin: 8px 0; }
+    .training-exposure-total .hydro-kpi-value { font-size: 20px; }
+    .exposure-village { display: block; width: 100%; padding: 9px 10px; margin-top: 7px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--panel-border); border-radius: 8px; color: var(--text-main); text-align: left; font-family: inherit; cursor: pointer; }
+    .exposure-village:hover, .exposure-village:focus-visible { border-color: var(--primary); }
+    .exposure-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .exposure-name { font-size: 12px; font-weight: 600; }
+    .exposure-value { font-size: 14px; font-weight: 700; color: #7dd3fc; }
+    .exposure-note { display: block; font-size: 10px; line-height: 1.5; color: var(--text-muted); margin-top: 4px; }
 
     /* Settings follows the existing panel typography and neutral controls. */
     .impact-card {
@@ -2064,7 +2077,7 @@
     .training-story .training-clock { color: var(--text-muted); font-size: 10px; font-weight: 400; }
     .training-story [hidden] { display: none; }
     #exposureDetails summary { cursor: pointer; font-size: 11px; padding: 8px 0; color: #cbd5e1; }
-    #gateSettingsHint { font-size: 11px; color: #94a3b8; text-align: center; margin-top: 10px; }
+    #gateSettingsHint { font-size: 11px; color: #94a3b8; text-align: center; margin: 6px 0 0; }
     @media (min-width: 1051px) {
       .game-deck {
         grid-template-rows: auto auto minmax(0, 1fr);
@@ -2247,7 +2260,7 @@
             <span class="gate-title">Radial Spillway Gate Opening</span>
           </div>
           <div class="knob-wrapper">
-            <div class="knob-dial" id="gateKnob" style="transform: rotate(-135deg);">
+            <div class="knob-dial" id="gateKnob" role="slider" tabindex="0" aria-label="Gate opening" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="transform: rotate(-135deg);">
               <div class="knob-indicator"></div>
             </div>
             <div class="knob-readout">
@@ -2402,21 +2415,31 @@
           <h2>Settings</h2>
           <section id="trainingStory" hidden class="training-story" aria-label="Scenario settings">
             <p id="trainingClock" class="training-clock"></p>
-            <label>Scenario <select id="trainingFlood"><option value="S303">S303 · HBV 50-year flood</option></select></label>
-            <button id="trainingNewRun" type="button">Load scenario</button>
-            <label>Gate groups <select id="trainingGateGroups"><option value="1">1 gate group</option><option value="2">2 gate groups</option><option value="3" selected>3 gate groups</option></select></label>
+            <label>Training event <select id="trainingFlood"><option value="S303">Large monsoon flood</option></select></label>
+            <button id="trainingNewRun" type="button">Load event / Start again</button>
+            <p class="source-note">Each event is a saved flood: water enters the reservoir, rises to a peak, then falls.</p>
+            <div class="hydro-observation-strip"><span>Your choice</span><b id="trainingGateChoice">Setting 3 of 3</b></div>
             <p id="trainingMessage"></p>
-            <p id="trainingForecast"></p>
+            <div class="hydro-section-heading"><span>Inflow forecast</span><span>Water entering the reservoir</span></div>
+            <div class="training-forecast-kpis">
+              <div class="hydro-kpi"><span class="hydro-kpi-label">Estimated peak inflow</span><span class="hydro-kpi-value cyan" id="forecastPeakValue">—</span></div>
+              <div class="hydro-kpi"><span class="hydro-kpi-label">Time to peak from start</span><span class="hydro-kpi-value blue" id="forecastPeakTime">—</span></div>
+            </div>
             <canvas id="trainingForecastChart" width="440" height="160" style="width:100%;height:auto" role="img" aria-label="Prototype inflow forecast"></canvas>
-            <p class="source-note">Supplied model gate groups · experimental inflow forecast.</p>
+            <p class="source-note">Experimental forecast issued at the start of the event.</p>
+            <div class="source-note" aria-label="Gate settings explained">
+              <div class="hydro-section-heading"><span>Gate settings</span></div>
+              <p>Setting 1: one model gate group open.<br>Setting 2: two model gate groups open.<br>Setting 3: all three model gate groups open.</p>
+              <p id="trainingModelDetails"></p>
+            </div>
             <p id="trainingError" role="status" hidden></p>
             <button id="trainingReconnect" type="button" hidden>Reconnect</button>
           </section>
           <details id="exposureDetails">
-            <summary>Population exposure</summary>
-            <p>Meta/CIESIN population estimates. Exposure is not fatalities.</p>
+            <summary>Village impacts</summary>
+            <p id="impactIntro">Village results appear after your decision.</p>
             <div id="impactValues">
-              <div class="fatality-total" id="fatalityTotal">0</div>
+              <div class="hydro-kpi training-exposure-total"><span class="hydro-kpi-label" id="impactMetricLabel">Estimated residents in flooded areas</span><strong class="hydro-kpi-value cyan" id="fatalityTotal">0</strong></div>
               <div class="fatality-time" id="fatalityTime">Awaiting the gate decision</div>
               <p>Simulation totals from the current run</p>
               <canvas id="fatalityChart" class="fatality-chart" width="600" height="230" role="img" aria-label="Cumulative simulated fatalities"></canvas>

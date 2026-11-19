@@ -1,12 +1,18 @@
 import { gameRequest } from './serverSimulation.js';
 let catalogue = null;
+const eventNames = {
+  S053: 'Small monsoon flood', S156: 'Moderate monsoon flood', S303: 'Large monsoon flood',
+  R049: 'Two rainfall bursts', R026: 'Prolonged high inflow', R037: 'Three inflow peaks',
+  V043: 'Very large flood', R004: 'Sharp inflow peak', R086: 'Reference flood pattern', V028: 'Extreme design flood'
+};
 export async function initTrainingStory() {
   const select = document.getElementById('trainingFlood');
   if (catalogue) return;
   catalogue = await gameRequest('/scenarios');
   select.replaceChildren(...catalogue.events.map(event => {
     const option = document.createElement('option');
-    option.value = event.id; option.textContent = `${event.id} · ${event.description}`;
+    option.value = event.id; option.textContent = eventNames[event.id] || event.description;
+    option.title = `${event.id} · ${event.description}`;
     option.selected = event.id === 'S303';
     return option;
   }));
@@ -29,12 +35,14 @@ export function updateTrainingStory(metrics) {
   const presets = document.querySelector('.preset-group');
   if (presets) presets.style.display = s ? 'none' : '';
   const hint = document.getElementById('gateSettingsHint');
-  if (hint) { hint.hidden = !s; hint.style.display = s ? 'block' : 'none'; }
+  if (hint) { hint.hidden = !s; hint.style.display = s ? 'block' : 'none';
+    hint.textContent = metrics.knobLocked ? 'Decision locked for playback.' : 'Turn the knob or use ← → to choose.'; }
   const gateTitle = document.querySelector('.gate-title');
-  if (gateTitle) gateTitle.textContent = s ? 'Gate setting' : 'Radial Spillway Gate Opening';
+  if (gateTitle) gateTitle.textContent = s ? 'Your gate decision' : 'Radial Spillway Gate Opening';
   const dates = document.getElementById('dateControlDeck');
   if (dates) dates.style.display = s ? 'none' : '';
   document.querySelector('#impactCard h2').textContent = 'Settings';
+  document.getElementById('impactMetricLabel').textContent = s ? 'Estimated residents in flooded areas' : 'Game fatalities';
   const label = document.querySelector('.score-label');
   if (label) label.textContent = s ? 'Population exposed ≥ 0.1 m' : 'Downstream Casualties';
   for (const id of ['toggleDateModeBtn', 'durationSelect']) {
@@ -42,20 +50,28 @@ export function updateTrainingStory(metrics) {
   }
   document.querySelectorAll('.preset-btn').forEach(button => { button.disabled = Boolean(s); });
   const knob = document.getElementById('gateKnob');
-  if (knob) { knob.style.pointerEvents = s ? 'none' : ''; knob.setAttribute('aria-disabled', String(Boolean(s))); }
+  if (knob) {
+    const locked = Boolean(s && metrics.knobLocked);
+    knob.style.pointerEvents = locked ? 'none' : '';
+    knob.setAttribute('aria-disabled', String(locked));
+    knob.setAttribute('aria-label', s ? 'Gate setting, three modelled positions' : 'Gate opening');
+    knob.setAttribute('aria-valuemin', s ? '1' : '0');
+    knob.setAttribute('aria-valuemax', s ? '3' : '100');
+    knob.setAttribute('aria-valuenow', String(s ? metrics.selectedGateGroups : Math.round(metrics.gatePercent)));
+    knob.setAttribute('aria-valuetext', s ? `Setting ${metrics.selectedGateGroups} of 3${locked ? ', locked' : ''}` : `${Math.round(metrics.gatePercent)} percent`);
+  }
   if (!s) return;
   document.getElementById('trainingMessage').textContent = s.phase === 'OBSERVATION'
-    ? 'Choose gate groups, then execute your decision.'
+    ? (metrics.knobLocked ? 'Applying your decision…' : 'Read the inflow graph, turn the knob on the left, then execute.')
     : s.phase === 'RESOLUTION' ? 'Decision locked during playback.' : 'Scenario complete.';
-  document.getElementById('trainingClock').textContent = `${s.scenarioId} · Hour ${s.modelHour.toFixed(1)} / 90`;
+  document.getElementById('trainingClock').textContent = `${s.phase === 'OBSERVATION' ? 'Choose your action' : s.phase === 'RESOLUTION' ? 'Playing the result' : 'Review your decision'} · Flood hour ${s.modelHour.toFixed(1)}`;
   const select = document.getElementById('trainingFlood'); select.disabled = s.phase !== 'OBSERVATION';
-  const groups = document.getElementById('trainingGateGroups');
-  groups.disabled = s.phase !== 'OBSERVATION' || Boolean(metrics.serverError);
-  if (groups !== document.activeElement) groups.value = String(s.gateGroups);
+  document.getElementById('trainingGateChoice').textContent = `Setting ${metrics.selectedGateGroups} of 3`;
+  document.getElementById('trainingModelDetails').textContent = 'These are saved model configurations, not opening percentages. Your choice stays fixed during playback. The physical gates in each group still need confirmation.';
   const f = metrics.forecast;
   drawForecast(f);
-  document.getElementById('trainingForecast').textContent = f
-    ? `Forecast peak ~${Math.round(f.peakM3s).toLocaleString('en-IN')} m³/s · ${f.hoursToPeak.toFixed(0)} hours after scenario start` : '';
+  document.getElementById('forecastPeakValue').textContent = f ? `~${Math.round(f.peakM3s).toLocaleString('en-IN')} m³/s` : '—';
+  document.getElementById('forecastPeakTime').textContent = f ? `~${f.hoursToPeak.toFixed(0)} hours` : '—';
   const error = document.getElementById('trainingError');
   error.textContent = metrics.serverError || '';
   error.hidden = !metrics.serverError;
@@ -65,16 +81,22 @@ export function updateTrainingStory(metrics) {
 export function renderExposure(metrics) {
   const s = metrics.serverState;
   if (!s) return false;
-  document.getElementById('fatalityTotal').textContent = `${Math.round(s.exposedPopulation).toLocaleString('en-IN')} exposed`;
+  document.getElementById('fatalityTotal').textContent = Math.round(s.exposedPopulation).toLocaleString('en-IN');
   document.getElementById('fatalityTime').textContent = `Model hour ${s.modelHour.toFixed(1)} · threshold ≥ ${s.thresholdM} m`;
+  const observing = s.phase === 'OBSERVATION';
+  document.getElementById('impactValues').style.display = observing ? 'none' : '';
+  document.getElementById('impactIntro').textContent = observing ? 'Village results appear after your decision.' : 'Estimated residents in cells with at least 10 cm of water. This is not a death count.';
   const chart = document.getElementById('fatalityChart'); chart.hidden = true;
   const list = document.getElementById('fatalityVillageList');
   const key = `${s.scenarioId}:${s.frame}`;
   if (list.dataset.exposureKey !== key) {
     list.dataset.exposureKey = key; list.replaceChildren();
     for (const v of s.villages) {
-      const row = document.createElement('button'); row.type = 'button'; row.className = 'fatality-village'; row.dataset.villageId = v.id;
-      row.textContent = `${v.name}: ${Math.round(v.exposedPopulation).toLocaleString('en-IN')} exposed · ${Math.round(v.unknownPopulation).toLocaleString('en-IN')} outside coverage`;
+      const row = document.createElement('button'); row.type = 'button'; row.className = 'exposure-village'; row.dataset.villageId = v.id;
+      row.innerHTML = '<span class="exposure-row"><span class="exposure-name"></span><strong class="exposure-value"></strong></span><span class="exposure-note"></span>';
+      row.querySelector('.exposure-name').textContent = v.name;
+      row.querySelector('.exposure-value').textContent = Math.round(v.exposedPopulation).toLocaleString('en-IN');
+      row.querySelector('.exposure-note').textContent = v.unknownPopulation ? `${Math.round(v.unknownPopulation).toLocaleString('en-IN')} residents outside model coverage` : 'Estimated residents in flooded cells';
       list.append(row);
     }
   }
@@ -90,10 +112,10 @@ export function renderTrainingDebrief(metrics) {
   const modal = document.getElementById('gameOverModal'); modal.classList.remove('hidden');
   document.getElementById('goTitle').textContent = 'Scenario complete — decision review';
   document.getElementById('goSubtitle').textContent = 'Comparison uses the same flood event and covered population. Reservoir safety, evacuation and fatalities are not assessed.';
-  document.getElementById('goScoreLabel').textContent = 'Peak simultaneous exposed population ≥ 0.1 m';
+  document.getElementById('goScoreLabel').textContent = 'Peak residents in flooded areas';
   document.getElementById('goScore').textContent = Math.round(s.peakExposedPopulation).toLocaleString('en-IN');
   const grade = document.getElementById('goGrade');
-  if (grade) grade.textContent = s.comparison.map(c => `${c.gateGroups} group(s): ${Math.round(c.peakExposedPopulation).toLocaleString('en-IN')}`).join(' · ');
+  if (grade) grade.textContent = s.comparison.map(c => `Setting ${c.gateGroups}: ${Math.round(c.peakExposedPopulation).toLocaleString('en-IN')}`).join(' · ');
   return true;
 }
 

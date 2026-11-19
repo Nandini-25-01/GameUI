@@ -462,14 +462,18 @@ function setupSimulationEventListeners() {
   const gateFlowDisplay = document.getElementById('gateFlowDisplay');
 
   function updateKnob(percent) {
-    const val = Math.max(0, Math.min(100, Math.round(percent)));
+    if (gateKnob?.getAttribute('aria-disabled') === 'true') return;
+    const training = document.getElementById('gameControlDeck')?.dataset.serverMode === 'true';
+    const val = training ? Math.round(Math.max(0, Math.min(100, percent)) / 50) * 50
+      : Math.max(0, Math.min(100, Math.round(percent)));
     // Map 0-100% to -135deg to +135deg
     const deg = (val / 100) * 270 - 135;
     if (gateKnob) gateKnob.style.transform = `rotate(${deg}deg)`;
-    if (gatePercentDisplay) gatePercentDisplay.innerText = `${val}%`;
+    if (gatePercentDisplay) gatePercentDisplay.innerText = training ? `Setting ${1 + val / 50} / 3` : `${val}%`;
+    if (gateKnob) gateKnob.setAttribute('aria-valuenow', String(training ? 1 + val / 50 : val));
     
     const estimatedFlow = callbacks.onGateChange?.(val);
-    if (gateFlowDisplay && Number.isFinite(estimatedFlow)) {
+    if (!training && gateFlowDisplay && Number.isFinite(estimatedFlow)) {
       gateFlowDisplay.innerText = `~${Math.round(estimatedFlow).toLocaleString()} m³/s`;
     }
   }
@@ -479,6 +483,9 @@ function setupSimulationEventListeners() {
     let knobCenter = { x: 0, y: 0 };
 
     gateKnob.addEventListener('pointerdown', (e) => {
+      if (gateKnob.getAttribute('aria-disabled') === 'true') return;
+      e.preventDefault();
+      gateKnob.focus({preventScroll:true});
       isDragging = true;
       const rect = gateKnob.getBoundingClientRect();
       knobCenter.x = rect.left + rect.width / 2;
@@ -511,6 +518,18 @@ function setupSimulationEventListeners() {
     };
 
     gateKnob.addEventListener('pointermove', handlePointerMove);
+    gateKnob.addEventListener('keydown', event => {
+      if (gateKnob.getAttribute('aria-disabled') === 'true') return;
+      const training = document.getElementById('gameControlDeck')?.dataset.serverMode === 'true';
+      const current = Number(gateKnob.getAttribute('aria-valuenow')) || 0;
+      let next;
+      if (['ArrowRight', 'ArrowUp'].includes(event.key)) next = training ? current * 50 : current + 5;
+      else if (['ArrowLeft', 'ArrowDown'].includes(event.key)) next = training ? (current - 2) * 50 : current - 5;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = 100;
+      else return;
+      event.preventDefault(); updateKnob(next);
+    });
 
     gateKnob.addEventListener('pointerup', (e) => {
       isDragging = false;
@@ -762,7 +781,7 @@ export function updateGameHUD(metrics) {
   const gatePercentDisplay = document.getElementById('gatePercentDisplay');
   if (gatePercentDisplay) gatePercentDisplay.textContent = `${metrics.gatePercent}%`;
   const gateKnob = document.getElementById('gateKnob');
-  if (gateKnob) gateKnob.style.transform = `rotate(${-135 + metrics.gatePercent * 2.7}deg)`;
+  if (gateKnob) gateKnob.style.transform = `rotate(${-135 + (metrics.knobPercent ?? metrics.gatePercent) * 2.7}deg)`;
   const gateFlowDisplay = document.getElementById('gateFlowDisplay');
   if (gateFlowDisplay) {
     gateFlowDisplay.textContent = `~${Math.round(metrics.gateDischargeEstimate ?? metrics.outflow).toLocaleString()} m³/s`;
@@ -784,11 +803,13 @@ export function updateGameHUD(metrics) {
     if (fillPercentText) fillPercentText.textContent = '—';
     if (fillReference) fillReference.textContent = 'level/storage not modelled';
     if (storageValue) storageValue.textContent = '';
-    if (gatePercentDisplay) gatePercentDisplay.textContent = `${metrics.serverState.gateGroups} ${metrics.serverState.gateGroups === 1 ? 'group' : 'groups'}`;
-    if (gateFlowDisplay) { gateFlowDisplay.textContent = `${Math.round(metrics.outflow).toLocaleString()} m³/s`; gateFlowDisplay.title = 'Release from supplied HEC-RAS scenario'; }
+    if (gatePercentDisplay) gatePercentDisplay.textContent = `Setting ${metrics.selectedGateGroups} / 3`;
+    if (gateFlowDisplay) { gateFlowDisplay.textContent = metrics.gateSelectionPending ? 'Updating…' : `${Math.round(metrics.outflow).toLocaleString()} m³/s`; gateFlowDisplay.title = 'Release from supplied HEC-RAS scenario'; }
     if (rainEl) rainEl.textContent = 'Scenario context';
   }
   if (timerEl) {
+    const clockLabel = document.querySelector('#observationStatBox > span');
+    if (clockLabel) clockLabel.textContent = metrics.serverState ? (metrics.gamePhase === 'OBSERVATION' ? '⏳ Decision:' : '⏳ Flood:') : '⏳ Observation:';
     // If we're in the observation phase, show the countdown
     if (metrics.gamePhase === 'OBSERVATION') {
       const mins = Math.floor(metrics.remainingSeconds / 60);
@@ -796,7 +817,7 @@ export function updateGameHUD(metrics) {
       timerEl.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
     } else {
       // In resolution, show that we are fast forwarding
-      timerEl.innerText = 'FAST FORWARDING...';
+      timerEl.innerText = metrics.serverState ? `Hour ${metrics.serverState.modelHour.toFixed(1)}` : 'FAST FORWARDING...';
     }
   }
 
@@ -881,7 +902,7 @@ export function updateGameHUD(metrics) {
   }
   if (metrics.serverState) {
     const button = document.getElementById('executeBtn');
-    if (button) { button.disabled = metrics.gamePhase !== 'OBSERVATION' || Boolean(metrics.serverError); button.textContent = metrics.gamePhase === 'OBSERVATION' ? 'Execute gate decision' : 'Decision locked'; }
+    if (button) { button.disabled = metrics.gamePhase !== 'OBSERVATION' || metrics.knobLocked || Boolean(metrics.serverError); button.textContent = metrics.gamePhase === 'OBSERVATION' ? 'Execute gate decision' : 'Decision locked'; }
   }
   if (metrics.isGameOver) {
     showGameOverModal(metrics);
