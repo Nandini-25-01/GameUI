@@ -177,12 +177,13 @@ export function setHydroMapRainArea(area) {
   const longitude = Number(area?.longitude);
   const latitude = Number(area?.latitude);
   const radiusKm = Number(area?.radiusKm);
+  const isUserPlaced = Boolean(area?.isUserPlaced);
 
   _rainArea = Number.isFinite(longitude)
     && Number.isFinite(latitude)
     && Number.isFinite(radiusKm)
     && radiusKm > 0
-    ? { longitude, latitude, radiusKm }
+    ? { longitude, latitude, radiusKm, isUserPlaced }
     : null;
 
   _domFingerprint = '';
@@ -326,10 +327,12 @@ function _updatePanelDom(metrics = _latestMetrics) {
   _setText('hydroMapSub', `${_dam.river || 'River basin'} · ${_dam.location || 'Catchment'}`);
   _setText('hydroLiveTime', _liveDateStr);
   _setText('hydroDataMode', metrics.isDateMode
-    ? 'Historical intensity · simulated location'
-    : 'Simulation storm cell');
+    ? (_rainArea?.isUserPlaced ? 'Historical intensity · Selected rain area' : 'Historical intensity · simulated location')
+    : (_rainArea?.isUserPlaced ? 'Selected rain area' : 'Simulation storm cell'));
   _setText('hydroMapCaption', _rainArea
-    ? `Random storm cell · ${_formatNumber(_rainArea.radiusKm, 1)} km radius`
+    ? (_rainArea.isUserPlaced
+        ? `Selected rain area · ${_formatNumber(_rainArea.radiusKm, 1)} km radius`
+        : `Random storm cell · ${_formatNumber(_rainArea.radiusKm, 1)} km radius`)
     : `Catchment · ${_formatNumber(areaKm2, 1)} km²`);
   _setText('hydro24hTotal', `${dailyTotal.toFixed(1)} mm`);
   _setText('hydroPeakIntensity', `${Math.round(intensity)} mm/h`);
@@ -343,10 +346,11 @@ function _updatePanelDom(metrics = _latestMetrics) {
 
   const canvas = document.getElementById('hydroMapCanvas');
   if (canvas) {
+    const stormLabel = _rainArea?.isUserPlaced ? 'A selected rain area' : 'A random storm cell';
     canvas.setAttribute(
       'aria-label',
       _rainArea
-        ? `${_dam.name} localized precipitation heatmap. A random storm cell with a ${_rainArea.radiusKm.toFixed(1)} kilometre radius has ${descriptor.label.toLowerCase()} rainfall at ${Math.round(intensity)} millimetres per hour and ${dailyTotal.toFixed(1)} millimetres in 24 hours. Activate the map to view the rain cell in 3D.`
+        ? `${_dam.name} localized precipitation heatmap. ${stormLabel} with a ${_rainArea.radiusKm.toFixed(1)} kilometre radius has ${descriptor.label.toLowerCase()} rainfall at ${Math.round(intensity)} millimetres per hour and ${dailyTotal.toFixed(1)} millimetres in 24 hours. Activate the map to view the rain cell in 3D.`
         : `${_dam.name} catchment map. No storm cell is active.`
     );
   }
@@ -621,11 +625,14 @@ function _drawCatchmentVignette(ctx) {
  * clips the gradient so the visual never implies rain outside the watershed.
  */
 function _drawCatchmentRainfallLayer(ctx) {
-  const rain = _currentIntensityMmHr;
-  if (rain < 1.0 || !_rainArea) return;
+  if (!_rainArea) return;
 
   const pts = _catchmentRing.map(([lon, lat]) => _project(lon, lat));
   if (pts.length < 3) return;
+
+  const center = _project(_rainArea.longitude, _rainArea.latitude);
+  const radiusPx = Math.max(4 * DPR, (_rainArea.radiusKm / 111.32) * _renderScale);
+  const rain = _currentIntensityMmHr;
 
   ctx.save();
   ctx.beginPath();
@@ -634,35 +641,53 @@ function _drawCatchmentRainfallLayer(ctx) {
   ctx.closePath();
   ctx.clip();
 
-  const center = _project(_rainArea.longitude, _rainArea.latitude);
-  const radiusPx = Math.max(4 * DPR, (_rainArea.radiusKm / 111.32) * _renderScale);
-  let color = '6, 182, 212';
-  if (rain >= 200) color = '168, 85, 247';
-  else if (rain >= 100) color = '236, 72, 153';
-  else if (rain >= 50) color = '239, 68, 68';
-  else if (rain >= 20) color = '249, 115, 22';
-  else if (rain >= 10) color = '234, 179, 8';
-  else if (rain >= 5) color = '34, 197, 94';
+  if (rain >= 1.0) {
+    let color = '6, 182, 212';
+    if (rain >= 200) color = '168, 85, 247';
+    else if (rain >= 100) color = '236, 72, 153';
+    else if (rain >= 50) color = '239, 68, 68';
+    else if (rain >= 20) color = '249, 115, 22';
+    else if (rain >= 10) color = '234, 179, 8';
+    else if (rain >= 5) color = '34, 197, 94';
 
-  const heat = ctx.createRadialGradient(
-    center.x,
-    center.y,
-    0,
-    center.x,
-    center.y,
-    radiusPx
-  );
-  heat.addColorStop(0, `rgba(${color}, 0.88)`);
-  heat.addColorStop(0.35, `rgba(${color}, 0.72)`);
-  heat.addColorStop(0.7, `rgba(${color}, 0.36)`);
-  heat.addColorStop(1, `rgba(${color}, 0)`);
-  ctx.fillStyle = heat;
-  ctx.fillRect(
-    center.x - radiusPx,
-    center.y - radiusPx,
-    radiusPx * 2,
-    radiusPx * 2
-  );
+    const heat = ctx.createRadialGradient(
+      center.x,
+      center.y,
+      0,
+      center.x,
+      center.y,
+      radiusPx
+    );
+    heat.addColorStop(0, `rgba(${color}, 0.88)`);
+    heat.addColorStop(0.35, `rgba(${color}, 0.72)`);
+    heat.addColorStop(0.7, `rgba(${color}, 0.36)`);
+    heat.addColorStop(1, `rgba(${color}, 0)`);
+    ctx.fillStyle = heat;
+    ctx.fillRect(
+      center.x - radiusPx,
+      center.y - radiusPx,
+      radiusPx * 2,
+      radiusPx * 2
+    );
+
+    // Dashed boundary ring outlining the active rain area
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(${color}, 0.85)`;
+    ctx.lineWidth = 1.6 * DPR;
+    ctx.setLineDash([4 * DPR, 3 * DPR]);
+    ctx.stroke();
+  } else {
+    // Soft outline for dry/low rain so the placed area remains visible
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+    ctx.lineWidth = 1.6 * DPR;
+    ctx.setLineDash([4 * DPR, 3 * DPR]);
+    ctx.stroke();
+  }
 
   ctx.restore();
 }

@@ -372,7 +372,7 @@ export function setLandscapePreviewRainPlaced(longitude, latitude) {
   if (rainBtn) rainBtn.dataset.hasRain = 'true';
   setLandscapePreviewPlacement(false);
   setLandscapePreviewStatus(
-    `Preview rain placed at ${latitude.toFixed(3)}°, ${longitude.toFixed(3)}°. This preview will not affect the run.`,
+    `Rain placed at ${latitude.toFixed(3)}°, ${longitude.toFixed(3)}°. This area will receive rainfall during the run.`,
     'rain'
   );
 }

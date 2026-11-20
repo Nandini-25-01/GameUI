@@ -404,7 +404,7 @@ export class VolumetricRainSystem {
         ctx.stroke();
       }
       if (this.particleSystem) {
-        this.particleSystem.emissionRate = this.currentEmissionRate * (0.82 + this._gustStrength * 0.35);
+        this.particleSystem.emissionRate = Math.max(0, this.currentEmissionRate * (0.82 + this._gustStrength * 0.35));
       }
       this._rainOverlayFrame = requestAnimationFrame(draw);
     };
@@ -456,7 +456,7 @@ export class VolumetricRainSystem {
 
   _apply3DRainAppearance(normalized) {
     if (!this.particleSystem) return;
-    this.currentEmissionRate = normalized * 1200.0;
+    this.currentEmissionRate = Math.max(0, normalized * 1200.0);
     this.particleSystem.emissionRate = this.currentEmissionRate;
     this.particleSystem.imageSize = new Cesium.Cartesian2(
       2.5 + normalized * 5.5,

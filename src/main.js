@@ -69,6 +69,8 @@ let previewRainMarker = null;
 let previewPlacementActive = false;
 let previewLoadVersion = 0;
 let runStormArea = null;
+let selectedRainArea = null;
+let runStormMarker = null;
 
 function syncMapModeButton() {
   const local = isLocalMapView();
@@ -103,8 +105,54 @@ function chooseRandomRunStormArea(dam = currentDam) {
   };
 }
 
-function assignRandomRunStormArea(dam = currentDam) {
-  const nextArea = chooseRandomRunStormArea(dam);
+function clearRunStormMarker() {
+  if (runStormMarker && viewer) {
+    viewer.entities.remove(runStormMarker);
+  }
+  runStormMarker = null;
+}
+
+function updateRunStormMarker(area) {
+  clearRunStormMarker();
+  if (!viewer || !area) return;
+
+  runStormMarker = viewer.entities.add({
+    name: 'Active rain area',
+    position: Cesium.Cartesian3.fromDegrees(area.longitude, area.latitude),
+    point: {
+      pixelSize: 11,
+      color: Cesium.Color.fromCssColorString('#38bdf8'),
+      outlineColor: Cesium.Color.WHITE,
+      outlineWidth: 2,
+      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+      disableDepthTestDistance: Number.POSITIVE_INFINITY
+    },
+    ellipse: {
+      semiMajorAxis: area.radiusKm * 1000,
+      semiMinorAxis: area.radiusKm * 1000,
+      material: Cesium.Color.fromCssColorString('#0284c7').withAlpha(0.2),
+      outline: true,
+      outlineColor: Cesium.Color.fromCssColorString('#38bdf8').withAlpha(0.9),
+      outlineWidth: 2,
+      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+    },
+    label: {
+      text: area.isUserPlaced ? '🌧️ Selected Rain Area' : '🌧️ Active Rain Cell',
+      font: 'bold 12px Inter, -apple-system, sans-serif',
+      fillColor: Cesium.Color.WHITE,
+      outlineColor: Cesium.Color.fromCssColorString('#0f172a'),
+      outlineWidth: 3,
+      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+      pixelOffset: new Cesium.Cartesian2(0, -16),
+      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+      disableDepthTestDistance: Number.POSITIVE_INFINITY
+    }
+  });
+}
+
+function assignRunStormArea(dam = currentDam, preferredArea = selectedRainArea) {
+  const nextArea = preferredArea || chooseRandomRunStormArea(dam);
   if (!nextArea || !rainSystem?.setStormLocation(
     nextArea.longitude,
     nextArea.latitude,
@@ -112,10 +160,11 @@ function assignRandomRunStormArea(dam = currentDam) {
   )) {
     runStormArea = null;
     setHydroMapRainArea(null);
+    clearRunStormMarker();
     return null;
   }
 
-  runStormArea = nextArea;
+  runStormArea = { ...nextArea };
   setHydroMapRainArea(runStormArea);
 
   if (cloudSystem) {
@@ -123,6 +172,7 @@ function assignRandomRunStormArea(dam = currentDam) {
     cloudSystem.anchorLat = runStormArea.latitude;
   }
 
+  updateRunStormMarker(runStormArea);
   return runStormArea;
 }
 
@@ -176,6 +226,13 @@ function placePreviewRain(longitude, latitude) {
     setLandscapePreviewStatus('Rain could not be placed at that location. Try another point.', 'error');
     return;
   }
+
+  selectedRainArea = {
+    longitude,
+    latitude,
+    radiusKm,
+    isUserPlaced: true
+  };
 
   clearPreviewRainMarker();
   previewRainMarker = viewer.entities.add({
@@ -246,6 +303,8 @@ async function prepareDamPreview(dam) {
   stopSimulationLoop();
   setPreviewRainPlacement(false);
   clearPreviewRainMarker();
+  clearRunStormMarker();
+  selectedRainArea = null;
   runStormArea = null;
   stormAtDamActive = false;
   lightningSystem?.stop();
@@ -411,7 +470,7 @@ async function startDamRun(dam) {
   await initHydroMapPanel(dam, {
     onRainAreaFocus: (area) => focusRunStormArea(area)
   });
-  const activeStormArea = assignRandomRunStormArea(dam);
+  const activeStormArea = assignRunStormArea(dam, selectedRainArea);
   if (activeStormArea) {
     focusRunStormArea(activeStormArea, false);
   } else {
@@ -423,7 +482,7 @@ async function startDamRun(dam) {
   stormAtDamActive = true;
   startSimulationLoop();
   applyDatePrecipitation(activeDateString);
-  showToast(`Run started at ${dam.name}. Rain is falling in the highlighted storm cell.`);
+  showToast(`Run started at ${dam.name}. Rain is falling in the ${activeStormArea?.isUserPlaced ? 'selected rain area' : 'highlighted storm cell'}.`);
 }
 
 // Expose lightningSystem on window for easy console testing
@@ -562,7 +621,7 @@ async function bootstrap() {
     onRestart: () => {
       if (simulation) simulation.reset(currentDam);
       resetImpactVisuals();
-      const restartedStormArea = assignRandomRunStormArea(currentDam);
+      const restartedStormArea = assignRunStormArea(currentDam, selectedRainArea);
       if (restartedStormArea) focusRunStormArea(restartedStormArea, false);
       
       const executeBtn = document.getElementById('executeBtn');
@@ -595,6 +654,8 @@ async function bootstrap() {
       setPreviewRainPlacement(false);
       destroyPreviewRainMap();
       clearPreviewRainMarker();
+      clearRunStormMarker();
+      selectedRainArea = null;
       stormAtDamActive = false;
       lightningSystem?.stop();
       stormState.set(0, 'calm');
