@@ -67,40 +67,6 @@ function weightedHydrographs(items) {
   }));
 }
 
-function getGateConditionInfo(gatePercent) {
-  const percent = Math.max(0, Math.min(100, Number(gatePercent) || 0));
-  if (percent <= 0) {
-    return {
-      bays: '0 gates',
-      label: '0% (Closed)',
-      sub: 'Gates Closed · Reservoir Storing Water',
-      status: 'Closed'
-    };
-  }
-  if (percent <= 33) {
-    return {
-      bays: '1 gate bay',
-      label: `${percent}% (1 Gate Open)`,
-      sub: '1 Gate Group Active · Partial Spillway Release',
-      status: '1 Gate Open'
-    };
-  }
-  if (percent <= 66) {
-    return {
-      bays: '2 gate bays',
-      label: `${percent}% (2 Gates Open)`,
-      sub: '2 Gate Groups Active · Moderate Spillway Discharge',
-      status: '2 Gates Open'
-    };
-  }
-  return {
-    bays: '3 gate bays (Full)',
-    label: `${percent}% (All 3 Gates Open)`,
-    sub: '3 Gate Groups Active · Full Emergency Spillway Release',
-    status: '3 Gates Open'
-  };
-}
-
 function updateTimeControls(state) {
   el('floodTimeSlider').disabled = Boolean(state.metrics?.serverState);
   const timeLabel = el('floodTimeControls').querySelector('label');
@@ -110,9 +76,7 @@ function updateTimeControls(state) {
   el('floodFollowBtn').textContent = state.followRun ? 'Following run' : 'Follow run';
   el('floodFollowBtn').setAttribute('aria-pressed', String(state.followRun));
 
-  const gatePercent = state.metrics?.gatePercent ?? 0;
   const catchmentInflow = state.metrics?.inflow ?? 0;
-  const gateInfo = getGateConditionInfo(gatePercent);
 
   const row = state.hydro?.[state.frame];
   const hourInflow = row ? Math.round(row.reservoir_inflow_m3s) : 0;
@@ -127,18 +91,9 @@ function updateTimeControls(state) {
     inflowSubEl.textContent = row ? `Model at this hour: ${hourInflow.toLocaleString()} m³/s` : 'Catchment inflow';
   }
 
-  const gateEl = el('floodGateVal');
-  const gateSubEl = el('floodGateSub');
-  if (gateEl) {
-    gateEl.textContent = gateInfo.label;
-  }
-  if (gateSubEl) {
-    gateSubEl.textContent = gateInfo.sub;
-  }
-
   const current = state.renderedKey === `${state.plan?.key}@${state.frame}`;
   el('floodTimeSummary').textContent = row && current
-    ? `At Hour ${(state.frame * state.manifest.time_step_hours).toFixed(1)}: Inflow ${hourInflow.toLocaleString()} m³/s · Release ${hourRelease.toLocaleString()} m³/s · Gate: ${gateInfo.label}${state.plan?.flowClamped ? ' · inflow beyond supplied range' : ''}`
+    ? `At Hour ${(state.frame * state.manifest.time_step_hours).toFixed(1)}: Inflow ${hourInflow.toLocaleString()} m³/s · Release ${hourRelease.toLocaleString()} m³/s${state.plan?.flowClamped ? ' · inflow beyond supplied range' : ''}`
     : 'Calculating flood estimate…';
   drawHydrograph(state);
 }
@@ -187,19 +142,12 @@ function drawHydrograph(state) {
   const x = hour => left + (hour - minHour) / (maxHour - minHour) * (right - left);
   const y = flow => bottom - (flow / maxFlow) * (bottom - top);
 
-  const gatePercent = state.metrics?.gatePercent ?? 0;
-  const gateInfo = getGateConditionInfo(gatePercent);
-
-  // ── 1. Top Header: Y-Axis Title, Gate Condition & Legend Summary Pills ──
+  // ── 1. Top Header: Y-Axis Title & Legend Summary Pills ──
   ctx.save();
   ctx.font = 'bold 13.5px Inter, system-ui, sans-serif';
   ctx.fillStyle = '#7dd3fc';
   ctx.textAlign = 'left';
   ctx.fillText('▲ Flow rate (m³/s)', left, 22);
-
-  ctx.font = '12px Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillText(`Gate Condition: ${gateInfo.label}`, left, 41);
 
   const peakInflowVal = Math.round(peakInflow.reservoir_inflow_m3s);
   const peakReleaseVal = Math.round(peakRelease.dam_release_m3s);

@@ -74,6 +74,16 @@ let previewLoadVersion = 0;
 let runStormArea = null;
 let selectedRainArea = null;
 let runStormMarker = null;
+let floodplainAutoOpened = false;
+
+function openFloodplainAfterDecision() {
+  if (floodplainAutoOpened || currentDam?.id !== 'aji4') return;
+  const tab = document.getElementById('tabShowFloodplain');
+  if (!tab) return;
+  tab.disabled = false;
+  tab.click();
+  floodplainAutoOpened = true;
+}
 
 function syncMapModeButton() {
   const local = isLocalMapView();
@@ -403,7 +413,7 @@ async function prepareDamPreview(dam) {
   if (viewer && catchmentLayer) {
     await viewer.flyTo(catchmentLayer, { duration: 3.0 });
   } else {
-    setCameraPreset('CATCHMENT_POV', dam);
+    setCameraPreset('CATCHMENT_POV', dam, activeCatchmentGeometry?.boundingBox);
   }
 
   showToast(`Catchment preview ready for ${dam.name}.`);
@@ -445,7 +455,13 @@ async function loadPreviewInflowProjection(version) {
 }
 
 async function startDamRun(dam) {
+  floodplainAutoOpened = false;
+  if (dam.id === 'aji4') {
+    clearFloodplainView();
+    document.getElementById('floodplainStatus').textContent = 'Loading floodplain data…';
+  }
   simulation?.dispose?.();
+  simulation = null;
   if (dam.id === 'aji4') {
     await initTrainingStory();
     simulation = await ServerSimulation.create(dam, trainingFlood());
@@ -459,7 +475,7 @@ async function startDamRun(dam) {
   if (!simulation.serverMode) simulation.reset(dam);
   resetImpactVisuals();
   updateGameHUD(simulation.getMetrics());
-  if (simulation.serverMode) document.getElementById('tabShowImpact').click();
+  document.getElementById('tabShowMap')?.click();
 
   if (viewer) {
     try {
@@ -472,11 +488,11 @@ async function startDamRun(dam) {
   }
 
   setupVillageMarkers(simulation.villages);
-  await loadPopulationGrid(viewer, dam);
   loadFloodplainView(dam, id => {
     const village = simulation?.villages.find(item => item.id === id);
     if (village) focusVillage(village);
   });
+  await loadPopulationGrid(viewer, dam);
   loadInundationLayer(viewer, dam).catch(error => {
     console.warn('Inundation scenario layer:', error);
   });
@@ -598,7 +614,7 @@ async function bootstrap() {
     },
 
     onCameraChange: (preset) => {
-      setCameraPreset(preset);
+      setCameraPreset(preset, currentDam, activeCatchmentGeometry?.boundingBox);
       syncMapModeButton();
     },
 
@@ -635,6 +651,7 @@ async function bootstrap() {
     onExecute: (hours) => {
       if (simulation) {
         simulation.executeDecision(simulation.gatePercent, hours);
+        if (simulation.serverMode && simulation.decisionLocked) openFloodplainAfterDecision();
       }
     },
 
@@ -800,6 +817,9 @@ function startSimulationLoop() {
       // 1. Advance hydraulic mass balance
       simulation.update(dtSeconds);
       const metrics = simulation.getMetrics();
+      if (metrics.serverState?.phase === 'RESOLUTION' || metrics.serverState?.phase === 'DEBRIEF') {
+        openFloodplainAfterDecision();
+      }
       if (metrics.serverState && dam3D) dam3D.setGateOpening(metrics.gatePercent);
       updateInundationLayer(metrics);
 

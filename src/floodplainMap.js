@@ -49,6 +49,8 @@ export function clearFloodplainView() {
   frameRectangle = null;
   impacts = new Map();
   selectedVillageId = null;
+  const canvas = document.getElementById('floodplainCanvas');
+  canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
   const tab = document.getElementById('tabShowFloodplain');
   if (tab) tab.disabled = true;
   const list = document.getElementById('floodplainVillageList');
@@ -60,6 +62,8 @@ export function clearFloodplainView() {
 export async function loadFloodplainView(dam, onVillageSelect) {
   clearFloodplainView();
   if (!dam?.inundationGeoJson || !dam?.villagesGeoJson) return;
+  const tab = document.getElementById('tabShowFloodplain');
+  if (tab?.classList.contains('active')) tab.disabled = false;
   const version = loadVersion;
   const status = document.getElementById('floodplainStatus');
   if (status) status.textContent = 'Loading mapped inundation and settlement boundaries…';

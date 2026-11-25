@@ -347,9 +347,22 @@ export function flyToDamCloseUp(damOrOnComplete, onCompleteOrCloudEntry, onCloud
   window.setTimeout(() => onCloud?.(), durationSeconds * 1000 * 0.68);
 }
 
-export function setCameraPreset(presetName, dam = activeDam) {
+export function setCameraPreset(presetName, dam = activeDam, catchmentBounds = null) {
   if (!viewer) return;
   focusRequest++;
+  if (presetName === 'CATCHMENT_POV' && catchmentBounds) {
+    const { minLon, minLat, maxLon, maxLat } = catchmentBounds;
+    const lonPadding = (maxLon - minLon) * 0.2;
+    const latPadding = (maxLat - minLat) * 0.2;
+    if (mapMode === '2D') setMapMode('3D', { instant: true, preserveView: false });
+    viewer.camera.flyTo({
+      destination: Cesium.Rectangle.fromDegrees(
+        minLon - lonPadding, minLat - latPadding, maxLon + lonPadding, maxLat + latPadding),
+      duration: 2.0,
+      easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT
+    });
+    return;
+  }
   if (presetName === 'GATE_FLOW_POV' && dam?.coordinates) {
     const target = Cesium.Cartographic.fromDegrees(dam.coordinates.longitude, dam.coordinates.latitude);
     if (mapMode === '2D') {
@@ -366,8 +379,8 @@ export function setCameraPreset(presetName, dam = activeDam) {
   }
   if (presetName === 'INUNDATION_POV' && dam?.inundationBounds) {
     const { west, south, east, north } = dam.inundationBounds;
-    const lonPadding = (east - west) * 0.1;
-    const latPadding = (north - south) * 0.1;
+    const lonPadding = (east - west) * 0.05;
+    const latPadding = (north - south) * 0.05;
     viewer.camera.flyTo({
       destination: Cesium.Rectangle.fromDegrees(
         west - lonPadding, south - latPadding, east + lonPadding, north + latPadding),
