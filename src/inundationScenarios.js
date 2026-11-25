@@ -39,24 +39,73 @@ function meshPaths(mesh, manifest) {
   return paths;
 }
 
+function depthPalette(classes) {
+  const centers = [0.3, 0.75, 1.5, 2.5, 4];
+  const colors = classes.map(({ color }) => {
+    const hex = color.slice(1);
+    return [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
+  });
+  return Array.from({ length: 256 }, (_, value) => {
+    const depth = value / 255 * 5;
+    let high = centers.findIndex(center => depth < center);
+    if (high < 0) high = centers.length - 1;
+    if (high === 0) return colors[0];
+    const low = high - 1;
+    const t = Math.max(0, Math.min(1, (depth - centers[low]) / (centers[high] - centers[low])));
+    return colors[low].map((channel, index) => Math.round(channel * (1 - t) + colors[high][index] * t));
+  });
+}
+
+function smoothstep(low, high, value) {
+  const t = Math.max(0, Math.min(1, (value - low) / (high - low)));
+  return t * t * (3 - 2 * t);
+}
+
 function renderDepths(state, weightedDepths, frame) {
   const [width, height] = state.manifest.frame_size_px;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  const classes = state.manifest.depth_classes;
-  const grouped = classes.map(() => new Path2D());
+  const raw = state.depthRaw;
+  const smooth = state.depthSmooth;
+  const rawCtx = raw.getContext('2d');
+  rawCtx.fillStyle = '#000';
+  rawCtx.fillRect(0, 0, width, height);
+  const bins = Array.from({ length: 64 }, () => new Path2D());
   const nCells = state.manifest.n_cells;
   for (let cell = 0; cell < nCells; cell++) {
     const cm = interpolatedDepthCm(weightedDepths, cell, frame, nCells);
     if (cm < 10) continue;
-    const index = classes.findIndex((item, i) => i === classes.length - 1 || cm < item.max_m * 100);
-    grouped[index].addPath(state.paths[cell]);
+    bins[Math.min(63, Math.round(cm / 500 * 63))].addPath(state.paths[cell]);
   }
-  ctx.globalAlpha = 0.8;
-  grouped.forEach((path, i) => { ctx.fillStyle = classes[i].color; ctx.fill(path); });
-  return canvas;
+  bins.forEach((path, index) => {
+    rawCtx.fillStyle = `rgb(${index * 4}, 255, 0)`;
+    rawCtx.fill(path);
+  });
+
+  const smoothCtx = smooth.getContext('2d', { willReadFrequently: true });
+  smoothCtx.fillStyle = '#000';
+  smoothCtx.fillRect(0, 0, width, height);
+  smoothCtx.filter = 'blur(6px)';
+  smoothCtx.drawImage(raw, 0, 0);
+  smoothCtx.filter = 'none';
+
+  const source = smoothCtx.getImageData(0, 0, width, height).data;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const output = ctx.createImageData(width, height);
+  const palette = state.depthPalette;
+  for (let p = 0; p < source.length; p += 4) {
+    const mask = smoothstep(0.18, 0.82, source[p + 1] / 255);
+    if (mask <= 0) continue;
+    const depth = source[p];
+    const color = palette[depth];
+    output.data[p] = color[0];
+    output.data[p + 1] = color[1];
+    output.data[p + 2] = color[2];
+    output.data[p + 3] = Math.round(mask * (0.55 + 0.32 * depth / 255) * 255);
+  }
+  ctx.putImageData(output, 0, 0);
+  return { canvas, depthMap: smooth };
 }
 
 function weightedHydrographs(items) {
@@ -460,22 +509,118 @@ function drawHydrograph(state) {
   }
 }
 
-function showImage(state, image) {
-  state.image = image;
-  if (!state.entity) {
-    const r = state.manifest.rectangle_degrees;
-    state.entity = state.viewer.entities.add({
-      name: 'Aji IV interpolated flood estimate',
-      rectangle: {
-        coordinates: Cesium.Rectangle.fromDegrees(r.west, r.south, r.east, r.north),
-        material: new Cesium.ImageMaterialProperty({
-          image: new Cesium.CallbackProperty(() => state.image, false),
-          transparent: true
-        })
-      }
-    });
+function removeWater(state) {
+  if (state.waterPrimitive && !state.viewer.isDestroyed())
+    state.viewer.scene.primitives.remove(state.waterPrimitive);
+  if (state.waterMaterial && !state.waterMaterial.isDestroyed()) state.waterMaterial.destroy();
+  if (state.depthTexture && !state.depthTexture.isDestroyed()) state.depthTexture.destroy();
+  state.waterPrimitive = null;
+  state.waterMaterial = null;
+  state.depthTexture = null;
+}
+
+function showWater(state, depthMap) {
+  try {
+    if (state.waterPrimitive) state.depthTexture.copyFrom({ source: depthMap });
+    else createWater(state, depthMap);
   }
-  state.entity.show = true;
+  catch (error) {
+    removeWater(state);
+    state.waterSupported = false;
+    showRaster(state);
+    console.warn('Cesium water unavailable; showing the depth map instead:', error);
+  }
+}
+
+function createWater(state, depthMap) {
+  state.depthTexture = new Cesium.Texture({
+    context: state.viewer.scene.context,
+    source: depthMap,
+    sampler: new Cesium.Sampler({
+      minificationFilter: Cesium.TextureMinificationFilter.LINEAR,
+      magnificationFilter: Cesium.TextureMagnificationFilter.LINEAR
+    })
+  });
+  state.waterMaterial = new Cesium.Material({
+    translucent: true,
+    fabric: {
+      type: 'AjiFloodWater',
+      uniforms: { depthMap: Cesium.Material.DefaultImageId },
+      materials: {
+        waterSurface: {
+          type: Cesium.Material.WaterType,
+          uniforms: {
+            baseWaterColor: new Cesium.Color(0.08, 0.31, 0.42, 1),
+            blendColor: new Cesium.Color(0.08, 0.31, 0.42, 1),
+            normalMap: Cesium.buildModuleUrl('Assets/Textures/waterNormals.jpg'),
+            frequency: 500,
+            animationSpeed: 0.006,
+            amplitude: 2.5,
+            specularIntensity: 0.45
+          }
+        }
+      },
+      source: `
+        czm_material czm_getMaterial(czm_materialInput materialInput) {
+          czm_material water = waterSurface;
+          vec4 flood = texture(depthMap, materialInput.st);
+          float depth = flood.r;
+          float shoreline = smoothstep(0.18, 0.82, flood.g);
+          vec3 shallow = vec3(0.55, 0.76, 0.82);
+          vec3 middle = vec3(0.13, 0.43, 0.61);
+          vec3 deep = vec3(0.025, 0.16, 0.35);
+          vec3 color = mix(shallow, middle, smoothstep(0.02, 0.38, depth));
+          color = mix(color, deep, smoothstep(0.38, 0.85, depth));
+          water.diffuse = mix(color, water.diffuse, 0.18);
+          float shoreLight = smoothstep(0.2, 0.55, flood.g) *
+            (1.0 - smoothstep(0.65, 0.97, flood.g));
+          water.diffuse += vec3(0.04, 0.06, 0.07) * shoreLight;
+          water.alpha = shoreline * mix(0.55, 0.88, smoothstep(0.02, 0.75, depth));
+          water.specular = mix(0.24, 0.52, depth);
+          return water;
+        }
+      `
+    }
+  });
+  state.waterMaterial.uniforms.depthMap = state.depthTexture;
+  const { west, south, east, north } = state.manifest.rectangle_degrees;
+  state.waterPrimitive = state.viewer.scene.primitives.add(new Cesium.GroundPrimitive({
+    geometryInstances: new Cesium.GeometryInstance({
+      geometry: new Cesium.RectangleGeometry({
+        rectangle: Cesium.Rectangle.fromDegrees(west, south, east, north),
+        vertexFormat: Cesium.EllipsoidSurfaceAppearance.VERTEX_FORMAT
+      })
+    }),
+    appearance: new Cesium.EllipsoidSurfaceAppearance({
+      aboveGround: true, translucent: true, material: state.waterMaterial
+    }),
+    classificationType: Cesium.ClassificationType.TERRAIN,
+    allowPicking: false
+  }));
+  state.viewer.scene.requestRender();
+}
+
+function showRaster(state) {
+  if (state.entity) { state.entity.show = true; return; }
+  const r = state.manifest.rectangle_degrees;
+  state.entity = state.viewer.entities.add({
+    name: 'Aji IV interpolated flood estimate',
+    rectangle: {
+      coordinates: Cesium.Rectangle.fromDegrees(r.west, r.south, r.east, r.north),
+      material: new Cesium.ImageMaterialProperty({
+        image: new Cesium.CallbackProperty(() => state.image, false),
+        transparent: true
+      })
+    }
+  });
+}
+
+function showImage(state, image, depthMap) {
+  state.image = image;
+  if (state.waterSupported) {
+    showWater(state, depthMap);
+    if (state.waterSupported && state.entity) state.entity.show = false;
+  } else showRaster(state);
   setFloodplainFrame(image, state.manifest.rectangle_degrees);
   if (state.metrics?.serverState) el('floodplainStatus').textContent = `Supplied HEC-RAS scenario ${state.metrics.serverState.scenarioId} · model hour ${(state.frame * .5).toFixed(1)}`;
   state.viewer.scene.requestRender();
@@ -500,11 +645,11 @@ async function showEstimate(state) {
       return { depth, rows: hydro.rows, weight };
     }));
     if (active !== state || request !== state.request) return;
-    const image = renderDepths(state, items, frame);
+    const { canvas: image, depthMap } = renderDepths(state, items, frame);
     state.hydro = weightedHydrographs(items);
     state.renderedKey = key;
     state.pendingKey = null;
-    showImage(state, image);
+    showImage(state, image, depthMap);
     updateTimeControls(state);
   } catch (error) {
     if (active === state && request === state.request) {
@@ -531,6 +676,7 @@ export function updateInundationLayer(metrics) {
     state.renderedKey = null;
     state.pendingKey = null;
     if (state.entity) state.entity.show = false;
+    removeWater(state);
     setFloodplainFrame(null, null);
     el('floodTimeControls').hidden = true;
     return;
@@ -559,6 +705,7 @@ export function clearInundationLayer() {
   active = null;
   state.request++;
   if (state.entity && !state.viewer.isDestroyed()) state.viewer.entities.remove(state.entity);
+  removeWater(state);
   setFloodplainFrame(null, null);
   el('floodTimeControls').hidden = true;
 }
@@ -569,6 +716,10 @@ export async function loadInundationLayer(viewer, dam) {
   const state = {
     viewer, manifest: null, paths: null, metrics: null, plan: null, hydro: null,
     frame: 20, followRun: true, image: null, entity: null,
+    depthRaw: null, depthSmooth: null, depthPalette: null,
+    waterPrimitive: null, waterMaterial: null, depthTexture: null,
+    waterSupported: Cesium.GroundPrimitive.isSupported(viewer.scene) &&
+      Cesium.GroundPrimitive.supportsMaterials(viewer.scene),
     cache: new Map(), request: 0, pendingKey: null, renderedKey: null
   };
   active = state;
@@ -589,7 +740,16 @@ export async function loadInundationLayer(viewer, dam) {
     state.manifest = await response.json();
     const meshResponse = await fetch(state.manifest.api?.mesh || `${API}mesh_cells.geojson`);
     if (!meshResponse.ok) throw new Error(`Flood mesh unavailable (${meshResponse.status})`);
-    state.paths = meshPaths(await meshResponse.json(), state.manifest);
+    const mesh = await meshResponse.json();
+    state.paths = meshPaths(mesh, state.manifest);
+    state.depthPalette = depthPalette(state.manifest.depth_classes);
+    const [width, height] = state.manifest.frame_size_px;
+    state.depthRaw = document.createElement('canvas');
+    state.depthRaw.width = width;
+    state.depthRaw.height = height;
+    state.depthSmooth = document.createElement('canvas');
+    state.depthSmooth.width = width;
+    state.depthSmooth.height = height;
     if (active !== state) return;
     el('tabShowFloodplain').disabled = false;
     state.frame = state.manifest.recommended_start_frame;
