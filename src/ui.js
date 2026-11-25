@@ -309,6 +309,8 @@ function selectDam(dam) {
 
   const deckDamTitle = document.getElementById('deckDamTitle');
   if (deckDamTitle) deckDamTitle.innerText = `${dam.name} Spillway`;
+  const inundationBtn = document.getElementById('showInundationBtn');
+  if (inundationBtn) inundationBtn.hidden = !dam.inundationBounds;
 
   const riverBasinSub = document.getElementById('riverBasinSub');
   if (riverBasinSub) riverBasinSub.innerText = `${dam.river} Basin`;
@@ -432,6 +434,9 @@ function setupSimulationEventListeners() {
     previewRainBtn.disabled = true;
     if (previewChangeDamBtn) previewChangeDamBtn.disabled = true;
     previewStartBtn.textContent = 'Preparing run…';
+    document.getElementById('executeBtn').disabled = true;
+    document.getElementById('pauseRunBtn').disabled = true;
+    document.getElementById('gateKnob').setAttribute('aria-disabled', 'true');
     setLandscapePreviewPlacement(false);
     callbacks.onPreviewRainPlacement?.(false);
     document.getElementById('landscapePreview')?.classList.add('hidden');
@@ -480,6 +485,7 @@ function setupSimulationEventListeners() {
 
   if (gateKnob) {
     let isDragging = false;
+    let centerPress = false;
     let knobCenter = { x: 0, y: 0 };
 
     gateKnob.addEventListener('pointerdown', (e) => {
@@ -490,16 +496,17 @@ function setupSimulationEventListeners() {
       const rect = gateKnob.getBoundingClientRect();
       knobCenter.x = rect.left + rect.width / 2;
       knobCenter.y = rect.top + rect.height / 2;
+      centerPress = Math.hypot(e.clientX - knobCenter.x, e.clientY - knobCenter.y) < rect.width * 0.22;
       gateKnob.setPointerCapture(e.pointerId);
-      
-      // Run move once to jump to clicked position immediately
-      handlePointerMove(e);
+      if (!centerPress) handlePointerMove(e);
     });
 
     const handlePointerMove = (e) => {
       if (!isDragging) return;
       const dx = e.clientX - knobCenter.x;
       const dy = e.clientY - knobCenter.y;
+      if (Math.hypot(dx, dy) < gateKnob.getBoundingClientRect().width * 0.22) return;
+      centerPress = false;
       
       // Math.atan2 gives angle from X axis.
       let angle = Math.atan2(dy, dx) * 180 / Math.PI;
@@ -532,13 +539,20 @@ function setupSimulationEventListeners() {
     });
 
     gateKnob.addEventListener('pointerup', (e) => {
+      if (centerPress) {
+        const training = document.getElementById('gameControlDeck')?.dataset.serverMode === 'true';
+        const current = Number(gateKnob.getAttribute('aria-valuenow')) || 0;
+        updateKnob(training ? (current % 3) * 50 : (current + 10) % 101);
+      }
       isDragging = false;
-      gateKnob.releasePointerCapture(e.pointerId);
+      centerPress = false;
+      if (gateKnob.hasPointerCapture(e.pointerId)) gateKnob.releasePointerCapture(e.pointerId);
     });
     
     gateKnob.addEventListener('pointercancel', (e) => {
       isDragging = false;
-      gateKnob.releasePointerCapture(e.pointerId);
+      centerPress = false;
+      if (gateKnob.hasPointerCapture(e.pointerId)) gateKnob.releasePointerCapture(e.pointerId);
     });
   }
 
@@ -717,9 +731,10 @@ export function updateGameHUD(metrics) {
 
   const pauseRunBtn = document.getElementById('pauseRunBtn');
   if (pauseRunBtn) {
-    pauseRunBtn.disabled = metrics.isGameOver;
+    pauseRunBtn.disabled = metrics.isGameOver || Boolean(metrics.serverError);
     pauseRunBtn.setAttribute('aria-pressed', String(metrics.isPaused));
-    pauseRunBtn.textContent = metrics.isPaused ? '▶ Resume' : '⏸ Pause';
+    const label = metrics.isPaused ? '▶ Resume' : '⏸ Pause';
+    if (pauseRunBtn.textContent !== label) pauseRunBtn.textContent = label;
   }
 
   const parameterNote = document.getElementById('damParameterNote');
@@ -779,7 +794,10 @@ export function updateGameHUD(metrics) {
   if (inflowEl) inflowEl.innerText = `${metrics.inflow.toLocaleString()} m³/s`;
   if (outflowEl) outflowEl.innerText = `${metrics.outflow.toLocaleString()} m³/s`;
   const gatePercentDisplay = document.getElementById('gatePercentDisplay');
-  if (gatePercentDisplay) gatePercentDisplay.textContent = `${metrics.gatePercent}%`;
+  if (gatePercentDisplay) {
+    const label = metrics.serverState ? `Setting ${metrics.selectedGateGroups} / 3` : `${metrics.gatePercent}%`;
+    if (gatePercentDisplay.textContent !== label) gatePercentDisplay.textContent = label;
+  }
   const gateKnob = document.getElementById('gateKnob');
   if (gateKnob) gateKnob.style.transform = `rotate(${-135 + (metrics.knobPercent ?? metrics.gatePercent) * 2.7}deg)`;
   const gateFlowDisplay = document.getElementById('gateFlowDisplay');
@@ -803,7 +821,6 @@ export function updateGameHUD(metrics) {
     if (fillPercentText) fillPercentText.textContent = '—';
     if (fillReference) fillReference.textContent = 'level/storage not modelled';
     if (storageValue) storageValue.textContent = '';
-    if (gatePercentDisplay) gatePercentDisplay.textContent = `Setting ${metrics.selectedGateGroups} / 3`;
     if (gateFlowDisplay) { gateFlowDisplay.textContent = metrics.gateSelectionPending ? 'Updating…' : `${Math.round(metrics.outflow).toLocaleString()} m³/s`; gateFlowDisplay.title = 'Release from supplied HEC-RAS scenario'; }
     if (rainEl) rainEl.textContent = 'Scenario context';
   }
@@ -902,7 +919,11 @@ export function updateGameHUD(metrics) {
   }
   if (metrics.serverState) {
     const button = document.getElementById('executeBtn');
-    if (button) { button.disabled = metrics.gamePhase !== 'OBSERVATION' || metrics.knobLocked || Boolean(metrics.serverError); button.textContent = metrics.gamePhase === 'OBSERVATION' ? 'Execute gate decision' : 'Decision locked'; }
+    if (button) {
+      button.disabled = metrics.gamePhase !== 'OBSERVATION' || metrics.knobLocked || Boolean(metrics.serverError);
+      const label = metrics.knobLocked || metrics.gamePhase !== 'OBSERVATION' ? 'Decision locked' : 'Execute gate decision';
+      if (button.textContent !== label) button.textContent = label;
+    }
   }
   if (metrics.isGameOver) {
     showGameOverModal(metrics);

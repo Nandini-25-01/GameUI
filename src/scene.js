@@ -195,28 +195,12 @@ export async function initCesiumScene(containerId = 'cesiumContainer') {
     return null;
   }
 
-  // Load ArcGIS World Imagery provider
-  let baseImageryLayer = null;
-  try {
-    if (Cesium.ArcGisMapServerImageryProvider.fromUrl) {
-      const esriProvider = await Cesium.ArcGisMapServerImageryProvider.fromUrl(
-        'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'
-      );
-      baseImageryLayer = new Cesium.ImageryLayer(esriProvider);
-    }
-  } catch (esriErr) {
-    console.error("Failed to load ArcGIS World Imagery, falling back to OSM:", esriErr);
-  }
-
-  // Fallback to OSM if ArcGIS fails to initialize
-  if (!baseImageryLayer) {
-    const osmProvider = new Cesium.UrlTemplateImageryProvider({
-      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      maximumLevel: 19,
-      credit: '© OpenStreetMap contributors'
-    });
-    baseImageryLayer = new Cesium.ImageryLayer(osmProvider);
-  }
+  const osmProvider = new Cesium.UrlTemplateImageryProvider({
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    maximumLevel: 19,
+    credit: '© OpenStreetMap contributors'
+  });
+  const baseImageryLayer = new Cesium.ImageryLayer(osmProvider);
 
   try {
     viewer = new Cesium.Viewer(containerId, {
@@ -233,6 +217,16 @@ export async function initCesiumScene(containerId = 'cesiumContainer') {
       infoBox: false,
       selectionIndicator: false
     });
+
+    // ArcGIS metadata needs a network request. Let the controls open while it loads.
+    if (typeof Cesium.ArcGisMapServerImageryProvider.fromUrl === 'function') {
+      Cesium.ArcGisMapServerImageryProvider.fromUrl(
+        'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'
+      ).then(provider => {
+        if (!viewer || viewer.isDestroyed()) return;
+        viewer.imageryLayers.addImageryProvider(provider);
+      }).catch(error => console.warn('Satellite imagery unavailable; using the base map:', error));
+    }
 
     // 1. Load Google Photorealistic 3D Tiles (True 3D Earth Photogrammetry Mesh)
     let google3DTileset = null;
@@ -266,7 +260,7 @@ export async function initCesiumScene(containerId = 'cesiumContainer') {
     */
 
     console.log("TEST 2: Google Photorealistic 3D Tiles DISABLED");
-    console.log("TEST 2: ArcGIS World Imagery ACTIVE");
+    console.log("TEST 2: ArcGIS World Imagery loading");
     console.log("TEST 2: Cesium World Terrain ENABLED");
 
     // Enable globe & 3D lighting
@@ -356,6 +350,32 @@ export function flyToDamCloseUp(damOrOnComplete, onCompleteOrCloudEntry, onCloud
 export function setCameraPreset(presetName, dam = activeDam) {
   if (!viewer) return;
   focusRequest++;
+  if (presetName === 'GATE_FLOW_POV' && dam?.coordinates) {
+    const target = Cesium.Cartographic.fromDegrees(dam.coordinates.longitude, dam.coordinates.latitude);
+    if (mapMode === '2D') {
+      viewer.camera.flyTo({ destination: localRectangle(target, 1200), duration: 1.2 });
+    } else {
+      const groundHeight = viewer.scene.globe.getHeight(target) ?? 0;
+      viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(
+        Cesium.Cartesian3.fromRadians(target.longitude, target.latitude, groundHeight), 0), {
+        offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-55), 900),
+        duration: 2.0
+      });
+    }
+    return;
+  }
+  if (presetName === 'INUNDATION_POV' && dam?.inundationBounds) {
+    const { west, south, east, north } = dam.inundationBounds;
+    const lonPadding = (east - west) * 0.1;
+    const latPadding = (north - south) * 0.1;
+    viewer.camera.flyTo({
+      destination: Cesium.Rectangle.fromDegrees(
+        west - lonPadding, south - latPadding, east + lonPadding, north + latPadding),
+      duration: 2.0,
+      easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT
+    });
+    return;
+  }
   if (presetName === 'EAGLE_EYE_VILLAGES' && villageEntityMap.size && mapMode === '3D') {
     const positions = [...villageEntityMap.values()]
       .map(entity => entity.position.getValue(viewer.clock.currentTime));

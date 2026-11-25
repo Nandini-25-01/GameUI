@@ -484,11 +484,10 @@ async function startDamRun(dam) {
     onRainAreaFocus: (area) => focusRunStormArea(area)
   });
   const activeStormArea = simulation.serverMode && runStormArea ? runStormArea : assignRunStormArea(dam, selectedRainArea);
-  if (activeStormArea) {
-    focusRunStormArea(activeStormArea, false);
-  } else {
-    setCameraPreset('GATE_FLOW_POV', dam);
-  }
+  document.querySelectorAll('.cam-btn[data-view]').forEach(button => {
+    button.classList.toggle('active', button.dataset.view === 'GATE_FLOW_POV');
+  });
+  setCameraPreset('GATE_FLOW_POV', dam);
 
   isDateModeActive = true;
   setDateModeState(true);

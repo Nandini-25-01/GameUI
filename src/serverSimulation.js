@@ -30,7 +30,7 @@ export class ServerSimulation extends DamSimulation {
     super(); super.reset(dam);
     this.serverMode = true; this.state = null; this.pendingAction = {};
     this.pendingSeconds = 0; this.inFlight = false; this.disposed = false; this.error = null;
-    this.selectedGateGroups = null; this.decisionLocked = false;
+    this.selectedGateGroups = null; this.decisionLocked = false; this.pauseIntent = null;
   }
   dispose() { this.disposed = true; }
   reset(dam) { super.reset(dam); } // Constructor compatibility; replay creates a fresh run.
@@ -48,7 +48,12 @@ export class ServerSimulation extends DamSimulation {
       const result = await gameRequest(`/runs/${this.runId}/step`, {
         expectedVersion: this.state.version, dtSeconds: seconds, action
       });
-      if (!this.disposed) this.state = result.state;
+      if (!this.disposed) {
+        this.state = result.state;
+        if (this.pauseIntent === result.state.paused && !Object.hasOwn(this.pendingAction, 'paused')) {
+          this.pauseIntent = null;
+        }
+      }
     } catch (error) {
       // A timeout may have committed server-side. Stop; reconcile before resuming.
       if (!this.disposed) this.error = `${error.message}. Use Reconnect to recover the server state.`;
@@ -58,6 +63,7 @@ export class ServerSimulation extends DamSimulation {
     if (this.inFlight) return;
     const result = await gameRequest(`/runs/${this.runId}`);
     this.state = result.state; this.error = null; this.pendingAction = {}; this.pendingSeconds = 0;
+    this.pauseIntent = null;
     this.selectedGateGroups = result.state.gateGroups;
     this.decisionLocked = result.state.phase !== 'OBSERVATION';
   }
@@ -77,8 +83,12 @@ export class ServerSimulation extends DamSimulation {
   clearHistoricalPrecipitation() {}
   randomizeStorm() { return { intensity: 40 }; }
   togglePause() {
-    const paused = !(this.pendingAction.paused ?? this.state.paused);
+    if (!this.state || this.disposed || this.error || this.state.phase === 'DEBRIEF') {
+      return this.pauseIntent ?? this.state?.paused ?? false;
+    }
+    const paused = !(this.pendingAction.paused ?? this.pauseIntent ?? this.state.paused);
     this.pendingAction.paused = paused;
+    this.pauseIntent = paused;
     return paused;
   }
   executeDecision() {
@@ -99,7 +109,7 @@ export class ServerSimulation extends DamSimulation {
       gatePercent: s.gateGroups * 100 / 3, inflow: s.inflowM3s, outflow: s.releaseM3s,
       gateDischargeEstimate: s.releaseM3s, totalKillCount: null,
       waterElevation: null, storageMillionM3: null, fillPercent: 0,
-      isPaused: s.paused, remainingSeconds: Math.max(0, Math.ceil(60 - s.observationSeconds)),
+      isPaused: this.pauseIntent ?? s.paused, remainingSeconds: Math.max(0, Math.ceil(60 - s.observationSeconds)),
       elapsedSeconds: s.observationSeconds, simulatedSeconds: (s.modelHour - 10) * 3600,
       villages: s.villages, isDateMode: false };
   }

@@ -1,5 +1,6 @@
 import aji4Villages from '../data/aji4/villages_metadata.json' with { type: 'json' };
 import aji4Parameters from '../data/aji4/dam_parameters.json' with { type: 'json' };
+import aji4Scenarios from '../Aji4_cesium_starter_6Nov/scenarios.json' with { type: 'json' };
 
 // List of dams supported in the simulation with authentic geographic coordinates and downstream settlements
 export const DAMS_DATA = [
@@ -37,6 +38,7 @@ export const DAMS_DATA = [
     precipitationJson: "/data/aji4/precipitation_timeseries.json",
     villagesGeoJson: "/data/aji4/villages.geojson",
     inundationGeoJson: "/data/aji4/inundation_mask.geojson",
+    inundationBounds: aji4Scenarios.rectangle_degrees,
     villages: aji4Villages
   },
   {

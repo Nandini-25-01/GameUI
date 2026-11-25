@@ -53,6 +53,36 @@ test('requests serialize while actions arriving during a request are preserved f
   await simulation.flush(); assert.equal(simulation.state.version, 2);
 });
 
+test('pause responds immediately and keeps the latest choice while a request is in flight', async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const simulation = new ServerSimulation(dam);
+  simulation.runId = 'pause-test';
+  simulation.state = { ...state(0), gateGroups: 3 };
+  let resolveFirst;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(JSON.parse(options.body).action.paused, true);
+    return new Promise(resolve => { resolveFirst = resolve; });
+  };
+
+  assert.equal(simulation.togglePause(), true);
+  assert.equal(simulation.getMetrics().isPaused, true);
+  const first = simulation.flush();
+  assert.equal(simulation.getMetrics().isPaused, true);
+  assert.equal(simulation.togglePause(), false);
+  assert.equal(simulation.getMetrics().isPaused, false);
+  resolveFirst(response({ state: { ...state(1), paused: true, gateGroups: 3 } }));
+  await first;
+  assert.equal(simulation.getMetrics().isPaused, false);
+
+  globalThis.fetch = async (url, options) => {
+    assert.equal(JSON.parse(options.body).action.paused, false);
+    return response({ state: { ...state(2), gateGroups: 3 } });
+  };
+  await simulation.flush();
+  assert.equal(simulation.getMetrics().isPaused, false);
+  assert.equal(simulation.pauseIntent, null);
+});
+
 test('leaving a run prevents an old response from replacing the current client state', async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
   const simulation = new ServerSimulation(dam); simulation.runId='test'; simulation.state=state(0);

@@ -828,6 +828,7 @@
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
+      touch-action: manipulation;
       transition: all 0.2s ease;
     }
 
@@ -2281,7 +2282,7 @@
           <option value="12">12 Hours</option>
           <option value="24">24 Hours</option>
         </select>
-        <button class="control-btn" id="executeBtn" style="background-color: var(--primary); color: #000; font-weight: bold;">⚡ Execute Decision</button>
+        <button class="control-btn" id="executeBtn" type="button" style="background-color: var(--primary); color: #000; font-weight: bold;">⚡ Execute Decision</button>
         <button class="control-btn" id="pauseRunBtn" type="button" aria-pressed="false">⏸ Pause</button>
         <button class="control-btn" id="stopRunBtn" type="button">⏹ Stop</button>
         <button class="control-btn" id="changeDamBtn">🔄 Change Dam</button>
@@ -2380,11 +2381,8 @@
           </div>
           <div class="camera-bar-grid">
             <button class="cam-btn btn-pov active" data-view="GATE_FLOW_POV">Gate</button>
-            <button class="cam-btn btn-pov" data-view="DISTRICT_POV">Downstream</button>
+            <button class="cam-btn" id="showInundationBtn" type="button" data-view="INUNDATION_POV" title="Zoom out to show the flood map" hidden>Show inundation</button>
             <button class="cam-btn btn-pov" data-view="CATCHMENT_POV">Catchment</button>
-            <button class="cam-btn" id="mapModeBtn" type="button" aria-pressed="false" hidden>2D map</button>
-            <button class="cam-btn" data-view="OVERVIEW">Overview</button>
-            <button class="cam-btn" data-view="EAGLE_EYE_VILLAGES">Villages</button>
           </div>
         </div>
       </div>
