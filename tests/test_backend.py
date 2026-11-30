@@ -1,8 +1,10 @@
 import unittest
 from copy import deepcopy
+from math import dist
 from backend.engine import (SCENARIOS, START, END, depths, exposure, initial_state,
                             next_state, snapshot, forecast, hydrograph, population_mapping)
-from backend.app import Step, CreateRun, create, step, get_run
+from backend.app import (Step, CreateRun, RainfallForecastRequest, create, step, get_run,
+                         predict_from_rainfall)
 from fastapi import HTTPException
 from pydantic import ValidationError
 
@@ -67,5 +69,51 @@ class BackendTests(unittest.TestCase):
         self.assertNotEqual(output['points'], forecast(changed, exclude_flood='S303')['points'])
         with self.assertRaises(ValueError): forecast([{'hour': 90, 'inflowM3s': 1}])
         with self.assertRaises(ValueError): forecast([observed[0], observed[0]])
+
+    def test_rainfall_forecast_responds_to_intensity_duration_and_location(self):
+        storm = {'longitude': 70.68, 'latitude': 22.49, 'intensityMmHr': 62}
+        forecast = predict_from_rainfall(RainfallForecastRequest(**storm))
+        stronger = predict_from_rainfall(RainfallForecastRequest(**{**storm, 'intensityMmHr': 124}))
+        longer = predict_from_rainfall(RainfallForecastRequest(**storm, durationHours=6))
+        farther = predict_from_rainfall(RainfallForecastRequest(**{**storm, 'longitude': 70.89, 'latitude': 22.25}))
+        edge = predict_from_rainfall(RainfallForecastRequest(**{**storm, 'longitude': 70.52, 'latitude': 22.69}))
+        self.assertAlmostEqual(stronger['peakM3s'], 2 * forecast['peakM3s'])
+        self.assertGreater(longer['hoursToPeak'], forecast['hoursToPeak'])
+        self.assertGreater(farther['hoursToPeak'], forecast['hoursToPeak'])
+        self.assertLess(edge['catchmentOverlapKm2'], forecast['catchmentOverlapKm2'])
+        self.assertLess(edge['peakM3s'], forecast['peakM3s'])
+
+    def test_rainfall_forecast_peak_and_runoff_volume(self):
+        result = predict_from_rainfall(RainfallForecastRequest(longitude=70.68, latitude=22.49, intensityMmHr=62))
+        points = result['points']
+        self.assertEqual(points[0], {'hour': 0, 'inflowM3s': 0})
+        peak = max(points, key=lambda point: point['inflowM3s'])
+        self.assertEqual(peak['hour'], result['hoursToPeak'])
+        self.assertEqual(peak['inflowM3s'], result['peakM3s'])
+        self.assertLess(points[-1]['inflowM3s'], result['peakM3s'] * .001)
+        routed_volume = sum((b['hour'] - a['hour']) * 1800 * (a['inflowM3s'] + b['inflowM3s'])
+                            for a, b in zip(points, points[1:]))
+        self.assertAlmostEqual(routed_volume / result['runoffVolumeM3'], 1, places=2)
+
+    def test_observation_path_follows_terrain_from_the_storm_to_the_gates(self):
+        result = predict_from_rainfall(RainfallForecastRequest(longitude=70.68, latitude=22.49, intensityMmHr=62))
+        path = result['runoffPath']
+        self.assertGreater(len(path), 20)
+        self.assertEqual(path[-1], (70.48465074, 22.71558032))
+        self.assertLess(dist(path[0], (70.68, 22.49)), .03)
+        self.assertGreater(sum(dist(a, b) for a, b in zip(path, path[1:])), 1.2 * dist(path[0], path[-1]))
+
+    def test_no_runoff_and_invalid_rainfall_inputs(self):
+        storm = {'longitude': 70.68, 'latitude': 22.49, 'intensityMmHr': 62}
+        for inputs in ({'intensityMmHr': 0}, {'longitude': 71.2}):
+            result = predict_from_rainfall(RainfallForecastRequest(**{**storm, **inputs}))
+            self.assertIsNone(result['hoursToPeak'])
+            self.assertIsNone(result['runoffPath'])
+            self.assertEqual(result['runoffVolumeM3'], 0)
+            self.assertTrue(all(p['inflowM3s'] == 0 for p in result['points']))
+        for inputs in ({'latitude': 91}, {'intensityMmHr': -1}, {'intensityMmHr': float('inf')},
+                       {'durationHours': 0}, {'radiusKm': 51}, {'unit': 'ft'}):
+            with self.assertRaises(ValidationError):
+                RainfallForecastRequest(**{**storm, **inputs})
 
 if __name__ == '__main__': unittest.main()

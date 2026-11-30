@@ -67,7 +67,7 @@ export function updateTrainingStory(metrics) {
   if (!s) return;
   if (s.phase === 'OBSERVATION') reviewKey = null;
   document.getElementById('trainingMessage').textContent = s.phase === 'OBSERVATION'
-    ? (metrics.knobLocked ? 'Applying your decision…' : 'Read the inflow graph, turn the knob on the left, then execute.')
+    ? (metrics.knobLocked ? 'Applying your decision…' : 'Check the inflow outlook, then choose a gate setting and execute.')
     : s.phase === 'RESOLUTION' ? 'Decision locked during playback.' : 'Scenario complete.';
   document.getElementById('trainingClock').textContent = `${s.phase === 'OBSERVATION' ? 'Choose your action' : s.phase === 'RESOLUTION' ? 'Playing the result' : 'Review your decision'} · Flood hour ${s.modelHour.toFixed(1)}`;
   const select = document.getElementById('trainingFlood'); select.disabled = s.phase !== 'OBSERVATION';
@@ -83,8 +83,8 @@ export function updateTrainingStory(metrics) {
   document.getElementById('forecastPeakValue').textContent = f ? `${range(f.peakRangeM3s ?? [f.peakM3s, f.peakM3s])} m³/s` : '—';
   document.getElementById('forecastPeakTime').textContent = f ? `${range(f.hoursToPeakRange ?? [f.hoursToPeak, f.hoursToPeak])} hours` : '—';
   document.getElementById('trainingOutlookNote').textContent = f?.caseCount
-    ? `${f.caseCount} saved cases selected from inflows observed through hour ${f.asOfHour}. Shading: case range; line: pointwise middle. Neither is a probability forecast. Each case retains its own starting conditions.`
-    : 'Experimental outlook; not a confidence interval.';
+    ? `The shaded range comes from ${f.caseCount} saved cases with similar inflows through hour ${f.asOfHour}.`
+    : '';
   const error = document.getElementById('trainingError');
   error.textContent = metrics.serverError || '';
   error.hidden = !metrics.serverError;

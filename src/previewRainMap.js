@@ -54,9 +54,9 @@ export function setPreviewRainMapPlacement(active) {
   const instruction = document.getElementById('previewMapInstruction');
   if (instruction) {
     instruction.textContent = placementActive
-      ? 'Tap the catchment where you want the local shower.'
+      ? 'Tap inside the catchment.'
       : selectedArea
-        ? 'Rain is limited to the highlighted area.'
+        ? ''
         : 'Choose Make it rain, then tap inside the boundary.';
   }
 }

@@ -326,7 +326,7 @@ function selectDam(dam) {
           if (changeBtn) changeBtn.disabled = false;
           setLandscapePreviewStatus(
             canPlaceRain
-              ? 'Explore the terrain, or place a preview shower before starting.'
+              ? (dam.id === 'aji4' ? '' : 'Explore the terrain, or place a preview shower before starting.')
               : 'Explore the terrain before starting. Rain placement is unavailable for this catchment.',
             'ready'
           );
@@ -370,14 +370,13 @@ export function setLandscapePreviewPlacement(active) {
   }
 }
 
-export function setLandscapePreviewRainPlaced(longitude, latitude) {
+export function setLandscapePreviewRainPlaced(longitude, latitude, previewOnly = false) {
   const rainBtn = document.getElementById('previewRainBtn');
   if (rainBtn) rainBtn.dataset.hasRain = 'true';
   setLandscapePreviewPlacement(false);
-  setLandscapePreviewStatus(
-    `Rain placed at ${latitude.toFixed(3)}°, ${longitude.toFixed(3)}°. This area will receive rainfall during the run.`,
-    'rain'
-  );
+  const message = previewOnly ? '' :
+    `Rain placed at ${latitude.toFixed(3)}°, ${longitude.toFixed(3)}°. This area will receive rainfall during the run.`;
+  setLandscapePreviewStatus(message, 'rain');
 }
 
 export function setDateModeState(enabled) {
@@ -420,10 +419,8 @@ function setupSimulationEventListeners() {
   previewRainBtn?.addEventListener('click', () => {
     const activate = previewRainBtn.getAttribute('aria-pressed') !== 'true';
     setLandscapePreviewPlacement(activate);
-    setLandscapePreviewStatus(
-      activate ? 'Tap the side map inside the highlighted catchment.' : 'Rain placement cancelled.',
-      activate ? 'rain' : 'ready'
-    );
+    const instruction = activate ? 'Tap the side map inside the highlighted catchment.' : 'Rain placement cancelled.';
+    setLandscapePreviewStatus(selectedPreviewDam?.id === 'aji4' ? '' : instruction, activate ? 'rain' : 'ready');
     callbacks.onPreviewRainPlacement?.(activate);
   });
 
@@ -575,7 +572,7 @@ function setupSimulationEventListeners() {
       // Auto-toggle Catchment boundary when selecting Catchment POV
       const toggleCatchmentBtn = document.getElementById('toggleCatchmentBtn');
       if (toggleCatchmentBtn) {
-        const isCatchmentView = (view === 'CATCHMENT_POV');
+        const isCatchmentView = view === 'CATCHMENT_POV' || view === 'RUNOFF_POV';
         if (callbacks.onToggleCatchment) callbacks.onToggleCatchment(isCatchmentView);
         toggleCatchmentBtn.innerText = isCatchmentView ? '🏞️ Catchment: ON' : '🏞️ Catchment: OFF';
         toggleCatchmentBtn.classList.toggle('off', !isCatchmentView);

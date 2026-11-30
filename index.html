@@ -417,6 +417,70 @@
       margin-top: 4px;
     }
 
+    .preview-inflow {
+      grid-column: 1 / -1;
+      border-top: 1px solid var(--panel-border);
+      padding-top: 12px;
+    }
+
+    .hbv-preview .preview-eyebrow,
+    .hbv-preview #previewDamMeta,
+    .hbv-preview + .preview-side-map .preview-map-badge,
+    .hbv-preview + .preview-side-map #previewMapFootnote,
+    .hbv-preview ~ .rain-placement-hint,
+    .preview-status:has(#previewStatusText:empty) { display: none; }
+
+    .preview-flow-label { color: #bae6fd; font-size: 13px; font-weight: 600; }
+    .preview-flow-rate {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin: 2px 0;
+      color: var(--text-main);
+      font-size: 14px;
+    }
+    .preview-flow-rate strong {
+      color: #e0f2fe;
+      font-size: 32px;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    #previewInflowTiming { color: #cbd5e1; font-size: 12px; }
+
+    .preview-inflow form {
+      display: flex;
+      align-items: end;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    .preview-inflow label { display: grid; gap: 4px; font-size: 11px; }
+    .preview-inflow [hidden] { display: none; }
+    #previewHBVPicker { max-width: 19rem; margin: 7px 0; }
+    .preview-inflow select, .preview-inflow input {
+      min-height: 34px;
+      padding: 4px 8px;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      background: #0a202e;
+      color: var(--text-main);
+      font: inherit;
+    }
+    .preview-inflow input { width: 8em; }
+    #previewInflowStatus { font-size: 12px; color: #bae6fd; }
+    #previewInflowStatus:empty { display: none; }
+    #previewInflowChart { width: min(100%, 450px); height: auto; margin-top: 6px; border-radius: 8px; }
+
+    @media (min-width: 1100px) {
+      .landscape-preview.hbv-preview {
+        left: 24px;
+        width: 368px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        transform: none;
+      }
+    }
+
     .preview-status {
       align-items: center;
       color: #cbd5e1;
@@ -2234,7 +2298,6 @@
       <div class="preview-eyebrow">Landscape preview</div>
       <h2 class="preview-title" id="previewDamName">Selected dam</h2>
       <div class="preview-meta" id="previewDamMeta">Loading catchment and terrain…</div>
-      <div class="preview-meta" id="previewPeakText" hidden></div>
       <div class="preview-status">
         <span class="preview-status-dot" aria-hidden="true"></span>
         <span id="previewStatusText">Preparing the landscape…</span>
@@ -2246,6 +2309,24 @@
       <button class="preview-btn rain" id="previewRainBtn" type="button" disabled>Make it rain</button>
       <button class="preview-btn start" id="previewStartBtn" type="button" disabled>Start run</button>
     </div>
+    <section class="preview-inflow" id="previewInflow" aria-label="HBV inflow preview" hidden>
+      <div id="previewInflowSummary" aria-live="off" hidden>
+        <p class="preview-flow-label" id="previewInflowLabel"></p>
+        <p class="preview-flow-rate"><strong id="previewInflowValue"></strong><span>m³/s</span></p>
+        <p id="previewInflowTiming"></p>
+      </div>
+      <label id="previewHBVPicker" hidden>Storm
+        <select id="previewHBVEvent"></select>
+      </label>
+      <form id="previewInflowForm" hidden>
+        <label>Intensity (mm/h) <input name="intensityMmHr" type="number" min="0" max="300" step="any" value="62" required></label>
+        <label>Duration (h) <input name="durationHours" type="number" min="0.5" max="72" step="any" value="3" required></label>
+        <button class="preview-btn" type="submit">Update estimate</button>
+      </form>
+      <p id="previewInflowStatus" role="status"></p>
+      <canvas id="previewInflowChart" width="450" height="170" role="img" hidden></canvas>
+      <p class="preview-meta" id="previewInflowModel"></p>
+    </section>
   </section>
   <aside class="preview-side-map hidden" id="previewSideMap" aria-labelledby="previewMapTitle">
     <div class="preview-map-header">
@@ -2392,6 +2473,7 @@
             <span>Camera View</span>
           </div>
           <div class="camera-bar-grid">
+            <button class="cam-btn" id="runoffViewBtn" type="button" data-view="RUNOFF_POV" title="Frame the runoff route to the dam" hidden>Inflow</button>
             <button class="cam-btn btn-pov active" data-view="GATE_FLOW_POV">Gate</button>
             <button class="cam-btn" id="showInundationBtn" type="button" data-view="INUNDATION_POV" title="Frame the flood map" hidden>Inundation</button>
             <button class="cam-btn btn-pov" data-view="CATCHMENT_POV">Catchment</button>
@@ -2530,19 +2612,20 @@
         <section class="impact-card collapsed" id="impactCard" role="tabpanel" aria-labelledby="tabShowImpact">
           <h2>Settings</h2>
           <section id="trainingStory" hidden class="training-story" aria-label="Scenario settings">
+            <div class="hydro-section-heading"><span>Inflow outlook</span></div>
+            <div class="training-forecast-kpis">
+              <div class="hydro-kpi"><span class="hydro-kpi-label">Peak inflow range</span><span class="hydro-kpi-value cyan" id="forecastPeakValue">—</span></div>
+              <div class="hydro-kpi"><span class="hydro-kpi-label">Time to peak</span><span class="hydro-kpi-value blue" id="forecastPeakTime">—</span></div>
+            </div>
+            <canvas id="trainingForecastChart" width="440" height="160" style="width:100%;height:auto" role="img" aria-label="Inflow outlook"></canvas>
+            <p id="trainingOutlookNote" class="source-note"></p>
+            <p id="runoffMapNote" class="source-note" hidden>The map illustrates the runoff route to the dam.</p>
             <p id="trainingClock" class="training-clock"></p>
             <label>Training event <select id="trainingFlood"><option value="challenge">Challenge · unseen event</option></select></label>
             <div class="training-actions"><button id="trainingNewRun" type="button">New round</button><button id="trainingReplay" type="button">Replay round</button></div>
             <p id="trainingRoundNote" class="source-note">The event is revealed after your decision.</p>
             <div class="hydro-observation-strip"><span>Your choice</span><b id="trainingGateChoice">Setting 3 of 3</b></div>
             <p id="trainingMessage"></p>
-            <div class="hydro-section-heading"><span>Inflow outlook</span><span>Saved cases with similar starting inflows</span></div>
-            <div class="training-forecast-kpis">
-              <div class="hydro-kpi"><span class="hydro-kpi-label">Saved-case peak range</span><span class="hydro-kpi-value cyan" id="forecastPeakValue">—</span></div>
-              <div class="hydro-kpi"><span class="hydro-kpi-label">Peak timing from start</span><span class="hydro-kpi-value blue" id="forecastPeakTime">—</span></div>
-            </div>
-            <canvas id="trainingForecastChart" width="440" height="160" style="width:100%;height:auto" role="img" aria-label="Prototype inflow forecast"></canvas>
-            <p id="trainingOutlookNote" class="source-note">Saved-case range, not a confidence interval.</p>
             <div class="source-note" aria-label="Gate settings explained">
               <div class="hydro-section-heading"><span>Gate settings</span></div>
               <p>Setting 1: one model gate group open.<br>Setting 2: two model gate groups open.<br>Setting 3: all three model gate groups open.</p>

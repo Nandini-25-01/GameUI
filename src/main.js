@@ -13,7 +13,7 @@ import {
   setAtmosphericCondition
 } from './scene.js';
 import { Dam3DStructure } from './gates.js';
-import { ServerSimulation } from './serverSimulation.js';
+import { gameRequest, ServerSimulation } from './serverSimulation.js';
 import { initTrainingStory, trainingFlood } from './trainingStory.js';
 import { DamSimulation } from './simulation.js';
 import { VolumetricRainSystem } from './weather.js';
@@ -40,7 +40,8 @@ import { WaterFlowEffects } from './waterEffect.js';
 import { precipitationManager } from './precipitationTimeSeries.js';
 import { clearFloodplainView, loadFloodplainView, setFloodplainImpacts } from './floodplainMap.js';
 import { clearInundationLayer, loadInundationLayer, updateInundationLayer } from './inundationScenarios.js';
-import { planInundationEstimate } from './inundationSelection.js';
+import { enableHBVPreview, forecastPreviewRain, initPreviewInflow, resetPreviewInflow, updatePreviewInflow } from './previewInflow.js';
+import { PREVIEW_DURATION_SECONDS, RunoffLayer, samplePreviewRunoff, sampleRunoffMotion } from './observationRunoff.js';
 import {
   initHydroMapPanel,
   updateHydroMapPanel,
@@ -71,15 +72,21 @@ let activeCatchmentGeometry = null;
 let previewRainMarker = null;
 let previewPlacementActive = false;
 let previewLoadVersion = 0;
+let previewRunoffFrame = null;
+let previewRunoffLayer = null;
 let runStormArea = null;
 let selectedRainArea = null;
 let runStormMarker = null;
+let runInflow = null;
 let floodplainAutoOpened = false;
 
 function openFloodplainAfterDecision() {
   if (floodplainAutoOpened || currentDam?.id !== 'aji4') return;
   const tab = document.getElementById('tabShowFloodplain');
   if (!tab) return;
+  const viewingInflow = document.getElementById('runoffViewBtn').classList.contains('active');
+  clearRunInflow();
+  if (viewingInflow) document.querySelector('.cam-btn[data-view="GATE_FLOW_POV"]').click();
   tab.disabled = false;
   tab.click();
   floodplainAutoOpened = true;
@@ -232,6 +239,92 @@ function setPreviewRainPlacement(active) {
   setPreviewRainMapPlacement(previewPlacementActive);
 }
 
+function clearPreviewRunoff() {
+  if (previewRunoffFrame !== null) cancelAnimationFrame(previewRunoffFrame);
+  previewRunoffFrame = null;
+  if (previewRunoffLayer) {
+    previewRunoffLayer.destroy();
+    previewRunoffLayer = null;
+    rainSystem?.setIntensity(0);
+  }
+}
+
+function focusRunoffRoute(storm, path = []) {
+  if (!viewer || !currentDam || !storm) return;
+  const gate = currentDam.coordinates;
+  const longitudes = [storm.longitude, gate.longitude, ...path.map(([lon]) => lon)];
+  const latitudes = [storm.latitude, gate.latitude, ...path.map(([, lat]) => lat)];
+  const latPadding = storm.radiusKm / 111.32 + .012;
+  const lonPadding = latPadding / Math.cos(Cesium.Math.toRadians(storm.latitude));
+  viewer.camera.flyTo({
+    destination: Cesium.Rectangle.fromDegrees(
+      Math.min(...longitudes) - lonPadding, Math.min(...latitudes) - latPadding,
+      Math.max(...longitudes) + lonPadding, Math.max(...latitudes) + latPadding,
+    ),
+    duration: 1.2,
+  });
+}
+
+function clearRunInflow() {
+  runInflow?.layer?.destroy();
+  runInflow = null;
+  document.getElementById('runoffViewBtn').hidden = true;
+  document.getElementById('runoffMapNote').hidden = true;
+}
+
+async function showRunInflow(area) {
+  const button = document.getElementById('runoffViewBtn');
+  const view = { path: [], layer: null, elapsed: 0 };
+  runInflow = view;
+  button.hidden = false;
+  button.click();
+  try {
+    const { longitude, latitude, radiusKm } = area;
+    const { runoffPath } = await gameRequest('/runoff-path', { longitude, latitude, radiusKm });
+    if (runInflow !== view) return;
+    if (runoffPath?.length > 1) {
+      view.path = runoffPath;
+      view.layer = new RunoffLayer(viewer, runoffPath);
+      document.getElementById('runoffMapNote').hidden = false;
+      return;
+    }
+  } catch (error) {
+    console.warn('Runoff route unavailable:', error);
+  }
+  if (runInflow !== view) return;
+  clearRunInflow();
+  if (button.classList.contains('active')) document.querySelector('.cam-btn[data-view="GATE_FLOW_POV"]').click();
+}
+
+function playPreviewRunoff(forecast) {
+  if (currentDam?.id !== 'aji4' || document.getElementById('landscapePreview').classList.contains('hidden')) return;
+  const { runoffPath, storm } = forecast;
+  focusRunoffRoute(storm, runoffPath);
+  previewRunoffLayer = new RunoffLayer(viewer, runoffPath);
+  const start = performance.now();
+  let lastReading = -Infinity;
+  const animate = now => {
+    const elapsed = (now - start) / 1000;
+    const sample = samplePreviewRunoff(forecast, elapsed);
+    const finished = elapsed >= PREVIEW_DURATION_SECONDS;
+    previewRunoffLayer.update(sample);
+    rainSystem?.setIntensity(finished ? 0 : sample.rainMmHr);
+    if (now - lastReading >= 150 || finished) {
+      updatePreviewInflow(forecast, finished ? undefined : sample);
+      lastReading = now;
+    }
+    viewer.scene.requestRender();
+    if (finished) {
+      previewRunoffLayer.destroy();
+      previewRunoffLayer = null;
+      previewRunoffFrame = null;
+    } else {
+      previewRunoffFrame = requestAnimationFrame(animate);
+    }
+  };
+  previewRunoffFrame = requestAnimationFrame(animate);
+}
+
 function placePreviewRain(longitude, latitude) {
   const radiusKm = getStormRadiusKm();
 
@@ -281,7 +374,12 @@ function placePreviewRain(longitude, latitude) {
 
   setPreviewRainPlacement(false);
   setPreviewRainMapSelection(longitude, latitude, radiusKm);
-  setLandscapePreviewRainPlaced(longitude, latitude);
+  const previewOnly = currentDam.id === 'aji4';
+  setLandscapePreviewRainPlaced(longitude, latitude, previewOnly);
+  if (previewOnly) {
+    forecastPreviewRain(selectedRainArea);
+    return;
+  }
   stormState.set(0.42, 'building');
   setAtmosphericCondition(0.32);
   if (cloudSystem) {
@@ -312,8 +410,7 @@ async function prepareDamPreview(dam) {
   setActiveDam(dam);
   setMapMode('3D', { instant: true, preserveView: false });
   syncMapModeButton();
-  const previewPeak = document.getElementById('previewPeakText');
-  if (previewPeak) previewPeak.hidden = true;
+  resetPreviewInflow();
   stopSimulationLoop();
   setPreviewRainPlacement(false);
   clearPreviewRainMarker();
@@ -406,7 +503,6 @@ async function prepareDamPreview(dam) {
 
   await precipitationManager.loadForDam(dam);
   if (loadVersion !== previewLoadVersion) return { canPlaceRain: false };
-  if (dam.id === 'aji4') loadPreviewInflowProjection(loadVersion);
   isDateModeActive = true;
   setDateModeState(true);
 
@@ -416,46 +512,17 @@ async function prepareDamPreview(dam) {
     setCameraPreset('CATCHMENT_POV', dam, activeCatchmentGeometry?.boundingBox);
   }
 
-  showToast(`Catchment preview ready for ${dam.name}.`);
+  if (loadVersion !== previewLoadVersion) return { canPlaceRain: false };
+  if (dam.id === 'aji4') void enableHBVPreview();
+  else showToast(`Catchment preview ready for ${dam.name}.`);
   return { canPlaceRain: Boolean(activeCatchmentGeometry && previewMapReady) };
 }
 
-let previewProjectionRequest = 0;
-async function loadPreviewInflowProjection(version) {
-  const target = document.getElementById('previewPeakText');
-  if (!target) return;
-  const request = ++previewProjectionRequest;
-  target.hidden = true;
-  try {
-    const response = await fetch('/api/aji4/scenarios.json');
-    if (!response.ok) return;
-    const manifest = await response.json();
-    const rainfall = precipitationManager.getPrecipitationForDate(activeDateString);
-    const inflow = precipitationManager.estimateCatchmentInflowM3s(rainfall);
-    const plan = planInundationEstimate(manifest, { inflow, gatePercent: 100 });
-    if (!plan) return;
-    const projections = await Promise.all(plan.cases.map(async ({ scenario, weight }) => {
-      const response = await fetch(scenario.api?.inflowProjection || `/api/aji4/inflow-projections/${scenario.id}.json`);
-      if (!response.ok) throw new Error(`Projection unavailable (${response.status})`);
-      return { weight, points: (await response.json()).points };
-    }));
-    if (version !== previewLoadVersion || request !== previewProjectionRequest) return;
-    const peaks = projections[0].points.map((point, i) => ({
-      hour: point.hour,
-      inflow: projections.reduce((sum, item) => sum + item.weight * item.points[i].inflowM3s, 0)
-    }));
-    const peak = peaks.reduce((highest, point) => point.inflow > highest.inflow ? point : highest);
-    const hours = Math.max(0, peak.hour - manifest.recommended_start_hour);
-    target.textContent = `Estimated inflow peak in ~${hours.toFixed(0)} model hours`;
-    target.title = 'Interpolated from supplied hydrographs; not a live weather forecast';
-    target.hidden = false;
-  } catch (error) {
-    console.warn('Preview inflow projection:', error);
-  }
-}
-
 async function startDamRun(dam, replay = null) {
+  const loadVersion = previewLoadVersion;
   floodplainAutoOpened = false;
+  stopSimulationLoop();
+  clearRunInflow();
   if (dam.id === 'aji4') {
     clearFloodplainView();
     document.getElementById('floodplainStatus').textContent = 'Loading floodplain data…';
@@ -464,10 +531,18 @@ async function startDamRun(dam, replay = null) {
   simulation = null;
   if (dam.id === 'aji4') {
     await initTrainingStory();
-    simulation = await ServerSimulation.create(dam, replay ? replay.flood : trainingFlood(), replay?.seed ?? null);
+    const run = await ServerSimulation.create(dam, replay ? replay.flood : trainingFlood(), replay?.seed ?? null);
+    if (loadVersion !== previewLoadVersion) {
+      run.dispose();
+      return;
+    }
+    simulation = run;
     document.getElementById('trainingFlood').value = simulation.state.exerciseMode === 'challenge' ? 'challenge' : simulation.state.flood;
     document.getElementById('gameOverModal').classList.add('hidden');
+    resetPreviewInflow();
+    selectedRainArea = null;
   } else simulation = new DamSimulation();
+  const run = simulation;
   setPreviewRainPlacement(false);
   destroyPreviewRainMap();
   clearPreviewRainMarker();
@@ -494,24 +569,32 @@ async function startDamRun(dam, replay = null) {
     if (village) focusVillage(village);
   });
   await loadPopulationGrid(viewer, dam);
+  if (run !== simulation || loadVersion !== previewLoadVersion) return;
   loadInundationLayer(viewer, dam).catch(error => {
     console.warn('Inundation scenario layer:', error);
   });
   await initHydroMapPanel(dam, {
     onRainAreaFocus: (area) => focusRunStormArea(area)
   });
-  const activeStormArea = simulation.serverMode && runStormArea ? runStormArea : assignRunStormArea(dam, selectedRainArea);
-  document.querySelectorAll('.cam-btn[data-view]').forEach(button => {
-    button.classList.toggle('active', button.dataset.view === 'GATE_FLOW_POV');
-  });
-  setCameraPreset('GATE_FLOW_POV', dam);
+  if (run !== simulation || loadVersion !== previewLoadVersion) return;
+  const activeStormArea = assignRunStormArea(dam, run.serverMode ? runStormArea : selectedRainArea);
+  if (run.serverMode && activeStormArea && viewer && !run.decisionLocked) {
+    void showRunInflow(activeStormArea);
+  } else {
+    document.querySelectorAll('.cam-btn[data-view]').forEach(button => {
+      button.classList.toggle('active', button.dataset.view === 'GATE_FLOW_POV');
+    });
+    setCameraPreset('GATE_FLOW_POV', dam);
+  }
 
   isDateModeActive = true;
   setDateModeState(true);
   stormAtDamActive = true;
   startSimulationLoop();
   applyDatePrecipitation(activeDateString);
-  showToast(`Run started at ${dam.name}. Rain is falling in the ${activeStormArea?.isUserPlaced ? 'selected rain area' : 'highlighted storm cell'}.`);
+  if (!run.serverMode) {
+    showToast(`Run started at ${dam.name}. Rain is falling in the ${activeStormArea?.isUserPlaced ? 'selected rain area' : 'highlighted storm cell'}.`);
+  }
 }
 
 // Expose lightningSystem on window for easy console testing
@@ -589,6 +672,7 @@ async function bootstrap() {
     finally { event.target.disabled = false; }
   });
   // 7. Initialize UI with Game event hooks
+  initPreviewInflow({ onForecast: playPreviewRunoff, onClear: clearPreviewRunoff });
   initUI({
     onPreviewDam: prepareDamPreview,
 
@@ -629,7 +713,8 @@ async function bootstrap() {
     },
 
     onCameraChange: (preset) => {
-      setCameraPreset(preset, currentDam, activeCatchmentGeometry?.boundingBox);
+      if (preset === 'RUNOFF_POV') focusRunoffRoute(runStormArea, runInflow?.path);
+      else setCameraPreset(preset, currentDam, activeCatchmentGeometry?.boundingBox);
       syncMapModeButton();
     },
 
@@ -705,11 +790,13 @@ async function bootstrap() {
       simulation?.dispose?.();
       resetImpactVisuals();
       previewLoadVersion++;
+      resetPreviewInflow();
       setMapMode('3D', { instant: true, preserveView: false });
       syncMapModeButton();
       clearFloodplainView();
       clearInundationLayer();
       stopSimulationLoop();
+      clearRunInflow();
       setPreviewRainPlacement(false);
       destroyPreviewRainMap();
       clearPreviewRainMarker();
@@ -810,8 +897,7 @@ function applyDatePrecipitation(dateStr) {
   }
 
   updateGameHUD(simulation.getMetrics());
-
-  if (currentDam?.id === 'aji4' && isDateModeActive) loadPreviewInflowProjection(previewLoadVersion);
+  if (simulation.serverMode) return;
 
   if (peakMmHr === 0) {
     showToast(`☀️ ${dateStr}: 0.0 mm (Clear sky, clouds cleared, baseflow ~${Math.round(inflowM3s)} m³/s)`);
@@ -836,6 +922,10 @@ function startSimulationLoop() {
       const metrics = simulation.getMetrics();
       if (metrics.serverState?.phase === 'RESOLUTION' || metrics.serverState?.phase === 'DEBRIEF') {
         openFloodplainAfterDecision();
+      }
+      if (runInflow?.layer && !metrics.isPaused && !metrics.serverError) {
+        runInflow.elapsed += dtSeconds;
+        runInflow.layer.update({ ...sampleRunoffMotion(runInflow.elapsed), strength: .45 });
       }
       if (metrics.serverState && dam3D) dam3D.setGateOpening(metrics.gatePercent);
       updateInundationLayer(metrics);

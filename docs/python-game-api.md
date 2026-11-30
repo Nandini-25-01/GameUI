@@ -28,13 +28,27 @@ Vite dev and preview proxy `/api/v1` to localhost:8000. A static deployment alon
 cannot run this game service. The build retains the approximately 180 MB static
 hydraulic assets at `/api/aji4/`; these are not a live hydraulic solver.
 
+## Aji 4 landscape preview
+
+Select an HBV design storm to see its hourly inflow curve and predicted peak.
+Place rain on the catchment map to animate the drainage route to the gate.
+For design storms, the supplied rainfall and inflow series are basin-wide and
+the map selection determines the illustrated route. With **Custom rain cell**,
+the selected area's catchment overlap, rain intensity and duration drive a
+50-member HBV ensemble. The chart shows its median and 10th–90th percentiles.
+The animation compresses the storm to 21 seconds. Peak timing on the chart is
+in model hours. **Start run** opens the saved hydraulic exercise independently
+of the preview selection.
+
 ## Gameplay / storyline
 
 1. Briefing: start an unseen challenge or select a named practice event. The playable initial hour is 10,
    following the package recommendation to omit the startup burst. Residual
    startup water is still present and may already expose population.
-2. Observe: the model stays at hour 10 for a 60-second decision window. Inspect
-   the saved-case inflow outlook in Settings and turn the knob on the left. The dial
+2. Observe: the model stays at hour 10 for a 60-second decision window. The map
+   illustrates how runoff reaches the dam. Use **Inflow** to return to that view.
+   Inspect the saved-case inflow outlook at the top of Settings and turn the knob
+   on the left. The dial
    snaps to Setting 1, 2 or 3 (keyboard arrows/Home/End also work). These select
    the supplied one-, two-, or three-group model runs, not physical opening
    percentages of Aji IV's 57 gates. The exact physical group mapping still
@@ -70,6 +84,11 @@ Other dam scenarios retain the legacy game engine.
 | GET `/api/v1/health` | Service health and model status |
 | GET `/api/v1/scenarios` | Ten flood families and supported gate groups |
 | POST `/api/v1/hydrograph/predict` | Prefix-conditioned prototype inflow forecast |
+| GET `/api/v1/hbv/scenarios` | HBV preview storm catalogue |
+| GET `/api/v1/hbv/scenarios/{event_id}` | Hourly rainfall and inflow for a design storm |
+| POST `/api/v1/hbv/scenarios/{event_id}/preview` | Design storm and runoff path from a map location |
+| POST `/api/v1/hbv/from-rainfall` | Custom rain cell and ensemble inflow preview |
+| POST `/api/v1/runoff-path` | Terrain-traced route from an Aji 4 rain cell to the dam |
 | POST `/api/v1/inundation/evaluate` | Exact reference frame, depth asset and population exposure |
 | POST `/api/v1/runs` | Create a seeded challenge or named practice run and saved-case outlook |
 | GET `/api/v1/training/decision-table` | All 30 event/setting comparisons and village details |
@@ -164,6 +183,7 @@ not deaths. This work adds no storage-elevation curve.
 ## Verify
 
 ```sh
+python -m pip install httpx2
 python -m unittest discover -s tests -p 'test_*.py'
 node --test tests/*.test.js
 python -m backend.evaluate_forecast
