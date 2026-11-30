@@ -42,35 +42,42 @@ of the preview selection.
 
 ## Gameplay / storyline
 
-1. Briefing: start an unseen challenge or select a named practice event. The playable initial hour is 10,
-   following the package recommendation to omit the startup burst. Residual
-   startup water is still present and may already expose population.
+1. Briefing: choose an unseen challenge or a named practice event in the
+   landscape preview's **Flood exercise** selector, then select **Start run**.
+   The playable initial hour is 10,
+   following the package recommendation to omit the startup burst. The
+   Floodplain tab shows the saved starting frame, including any residual water.
+   The big map shows village boundaries and adds inundation when playback starts.
 2. Observe: the model stays at hour 10 for a 60-second decision window. The map
-   illustrates how runoff reaches the dam. Use **Inflow** to return to that view.
-   Inspect the saved-case inflow outlook at the top of Settings and turn the knob
-   on the left. The dial
+   illustrates how runoff reaches the dam. Use **Inflow** to return to that view
+   at any point during the run. In **Rainfall**, the saved-case inflow outlook
+   sits directly below the precipitation map. Turn the knob on the left. The dial
    snaps to Setting 1, 2 or 3 (keyboard arrows/Home/End also work). These select
    the supplied one-, two-, or three-group model runs, not physical opening
    percentages of Aji IV's 57 gates. The exact physical group mapping still
-   requires confirmation. Gate choice is no longer a separate Settings dropdown.
+   requires confirmation.
 3. Decide: Execute locks the knob immediately for the whole reference scenario.
-   Changing flood event requires a new run. Arbitrary mid-event switching,
-   zero-group operation and gate-head calculations are not modelled.
+   Execute opens the inundation camera and Floodplain tab. The illustrated
+   runoff slows and fades over four seconds of playback. Changing flood event
+   requires a new run.
+   Arbitrary mid-event switching, zero-group operation and gate-head calculations
+   are not modelled.
 4. Consequences: hours 10–90 play in 30 seconds, from a single Python clock.
    Pause freezes it. The map, release, inflow and exposure use the same 30-minute
    reference frame; no temporal interpolation is claimed.
 5. Debrief: one estimated peak-exposure total and a village table at the same
    model time. Detailed comparisons stay in the API rather than the final window.
-   Replay repeats the exercise; New challenge draws a new seed. This is not a
-   casualty count or a combined reservoir-safety/evacuation score.
+   **Replay this flood** repeats the same exercise. **New run** returns to dam
+   selection, where you can choose the next exercise.
 
-Challenge identities stay hidden in the interface until review; practice events
-remain named. The gate-group explanation is a permanent **Gate settings** note.
+The preview names each practice event and labels the challenge as unseen.
+The gate-group explanation is available under **Gate settings** in Rainfall.
 Actual hydraulic charts reveal only the observations reached in the run.
-Village impacts appear after the
-decision as neutral telemetry cards. They count estimated residents in flooded
-cells, not deaths. The inflow outlook is operator information; the
-reference HEC-RAS scenario still determines the result.
+In **Floodplain**, the inflow and release chart sits above the inundation map
+and village population estimates sit below it. The village dots in that map
+are sized by population.
+After the decision, the impact cards count estimated residents in flooded cells.
+The reference HEC-RAS scenario determines the result.
 
 Aji 4 bypasses the old JavaScript flood/death/reservoir equations. Generated
 shelters, evacuation lines and village flood cylinders are not initialized in

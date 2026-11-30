@@ -1,6 +1,7 @@
 import * as Cesium from 'cesium';
 import { interpolatedDepthCm, planInundationEstimate } from './inundationSelection.js';
 import { setFloodplainFrame } from './floodplainMap.js';
+import { setVillageInundationFrame } from './scene.js';
 import { visibleHydrographRows, hydraulicReferenceLabel } from './trainingPresentation.js';
 
 const API = '/api/aji4/';
@@ -529,7 +530,6 @@ function showWater(state, depthMap) {
   catch (error) {
     removeWater(state);
     state.waterSupported = false;
-    showRaster(state);
     console.warn('Cesium water unavailable; showing the depth map instead:', error);
   }
 }
@@ -603,26 +603,40 @@ function createWater(state, depthMap) {
 }
 
 function showRaster(state) {
-  if (state.entity) { state.entity.show = true; return; }
+  if (state.raster) {
+    state.raster.appearance.material.uniforms.image = state.image;
+    state.raster.show = true;
+    return;
+  }
   const r = state.manifest.rectangle_degrees;
-  state.entity = state.viewer.entities.add({
-    name: 'Aji IV interpolated flood estimate',
-    rectangle: {
-      coordinates: Cesium.Rectangle.fromDegrees(r.west, r.south, r.east, r.north),
-      material: new Cesium.ImageMaterialProperty({
-        image: new Cesium.CallbackProperty(() => state.image, false),
-        transparent: true
-      })
-    }
-  });
+  state.raster = state.viewer.scene.primitives.add(new Cesium.Primitive({
+    geometryInstances: new Cesium.GeometryInstance({
+      geometry: new Cesium.RectangleGeometry({
+        rectangle: Cesium.Rectangle.fromDegrees(r.west, r.south, r.east, r.north),
+        vertexFormat: Cesium.EllipsoidSurfaceAppearance.VERTEX_FORMAT,
+      }),
+    }),
+    appearance: new Cesium.EllipsoidSurfaceAppearance({
+      aboveGround: true,
+      material: Cesium.Material.fromType(Cesium.Material.ImageType, { image: state.image }),
+      renderState: { depthTest: { enabled: false } },
+    }),
+    allowPicking: false,
+  }));
 }
 
 function showImage(state, image, depthMap) {
   state.image = image;
-  if (state.waterSupported) {
-    showWater(state, depthMap);
-    if (state.waterSupported && state.entity) state.entity.show = false;
-  } else showRaster(state);
+  if (state.metrics?.serverState?.phase !== 'OBSERVATION') {
+    const terrainAvailable = Boolean(state.viewer.terrainProvider?.availability);
+    if (state.waterSupported && terrainAvailable) showWater(state, depthMap);
+    const showTerrainWater = Boolean(terrainAvailable && state.waterPrimitive);
+    if (state.waterPrimitive) state.waterPrimitive.show = showTerrainWater;
+    if (showTerrainWater) {
+      if (state.raster) state.raster.show = false;
+    } else showRaster(state);
+    setVillageInundationFrame(image, state.manifest.rectangle_degrees);
+  }
   setFloodplainFrame(image, state.manifest.rectangle_degrees);
   if (state.metrics?.serverState) el('floodplainStatus').textContent = hydraulicReferenceLabel(state.metrics.serverState);
   state.viewer.scene.requestRender();
@@ -665,6 +679,7 @@ async function showEstimate(state) {
 export function updateInundationLayer(metrics) {
   const state = active;
   if (!state) return;
+  const wasObserving = state.metrics?.serverState?.phase === 'OBSERVATION';
   state.metrics = metrics;
   if (!state.manifest || !state.paths) return;
   const reference = metrics.serverState;
@@ -677,8 +692,9 @@ export function updateInundationLayer(metrics) {
     state.plan = null;
     state.renderedKey = null;
     state.pendingKey = null;
-    if (state.entity) state.entity.show = false;
+    if (state.raster) state.raster.show = false;
     removeWater(state);
+    setVillageInundationFrame(null);
     setFloodplainFrame(null, null);
     el('floodTimeControls').hidden = true;
     return;
@@ -694,6 +710,8 @@ export function updateInundationLayer(metrics) {
     state.hydro = null;
     state.renderedKey = null;
   }
+  // The starting frame may already be on the Floodplain canvas when playback begins.
+  if (wasObserving && reference?.phase !== 'OBSERVATION') state.renderedKey = null;
   if (!planChanged && (`${plan.key}@${state.frame}` === state.renderedKey ||
       `${plan.key}@${state.frame}` === state.pendingKey)) return;
   el('floodTimeControls').hidden = false;
@@ -706,8 +724,13 @@ export function clearInundationLayer() {
   if (!state) return;
   active = null;
   state.request++;
-  if (state.entity && !state.viewer.isDestroyed()) state.viewer.entities.remove(state.entity);
+  if (state.raster && !state.viewer.isDestroyed()) {
+    const material = state.raster.appearance.material;
+    state.viewer.scene.primitives.remove(state.raster);
+    if (!material.isDestroyed()) material.destroy();
+  }
   removeWater(state);
+  setVillageInundationFrame(null);
   setFloodplainFrame(null, null);
   el('floodTimeControls').hidden = true;
 }
@@ -717,7 +740,7 @@ export async function loadInundationLayer(viewer, dam) {
   if (!viewer || dam?.id !== 'aji4') return;
   const state = {
     viewer, manifest: null, paths: null, metrics: null, plan: null, hydro: null,
-    frame: 20, followRun: true, image: null, entity: null,
+    frame: 20, followRun: true, image: null, raster: null,
     depthRaw: null, depthSmooth: null, depthPalette: null,
     waterPrimitive: null, waterMaterial: null, depthTexture: null,
     waterSupported: Cesium.GroundPrimitive.isSupported(viewer.scene) &&

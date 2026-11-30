@@ -5,9 +5,11 @@ export function visibleHydrographRows(rows, serverState) {
 }
 
 export function hydraulicReferenceLabel(serverState) {
-  const source = serverState.exerciseMode === 'challenge' && serverState.phase !== 'DEBRIEF'
-    ? 'Training round' : `Supplied HEC-RAS scenario ${serverState.scenarioId}`;
-  return `${source} · model hour ${serverState.modelHour.toFixed(1)}`;
+  const hour = serverState.modelHour.toFixed(1);
+  if (serverState.exerciseMode === 'challenge' && serverState.phase !== 'DEBRIEF') {
+    return `Model hour ${hour}`;
+  }
+  return `Supplied HEC-RAS scenario ${serverState.scenarioId} · model hour ${hour}`;
 }
 
 /** Whole-person display values which sum to the rounded peak total. */

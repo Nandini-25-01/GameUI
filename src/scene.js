@@ -8,6 +8,25 @@ Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZS
 let viewer = null;
 let currentDamEntity = null;
 let villageEntityMap = new Map();
+let villageBoundaryLayer = null;
+let villageFloodImage = Cesium.Material.DefaultImageId;
+let villageFloodBounds = Cesium.Cartesian4.ZERO;
+
+const VILLAGE_OUTLINE_MATERIAL = `
+  czm_material czm_getMaterial(czm_materialInput materialInput) {
+    czm_material material = czm_getDefaultMaterial(materialInput);
+    material.diffuse = color.rgb;
+    material.alpha = color.a;
+    vec2 extent = floodBounds.zw - floodBounds.xy;
+    if (all(greaterThan(extent, vec2(0.0)))) {
+      vec2 uv = (materialInput.st - floodBounds.xy) / extent;
+      if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
+        material.alpha *= 1.0 - smoothstep(0.1, 0.3, texture(floodImage, uv).a);
+      }
+    }
+    return material;
+  }
+`;
 let focusRequest = 0;
 const villageTerrainHeights = new Map();
 let villagePopulationMaximum = 1;
@@ -122,8 +141,7 @@ export function setActiveDam(dam) {
   if (activeDam?.id !== dam?.id) {
     focusRequest++;
     villageTerrainHeights.clear();
-    if (viewer) villageEntityMap.forEach(entity => viewer.entities.remove(entity));
-    villageEntityMap.clear();
+    clearVillageEntities();
   }
   activeDam = dam;
 }
@@ -430,11 +448,113 @@ function villagePosition(village) {
   return Number.isFinite(longitude) && Number.isFinite(latitude) ? { longitude, latitude } : null;
 }
 
+function clearVillageEntities() {
+  if (viewer) {
+    villageEntityMap.forEach(entity => viewer.entities.remove(entity));
+    if (villageBoundaryLayer) {
+      const material = villageBoundaryLayer.appearance.material;
+      viewer.scene.primitives.remove(villageBoundaryLayer);
+      if (!material.isDestroyed()) material.destroy();
+    }
+  }
+  villageEntityMap.clear();
+  villageBoundaryLayer = null;
+}
+
+export function setVillageInundationFrame(image, rectangle) {
+  villageFloodImage = image ?? Cesium.Material.DefaultImageId;
+  villageFloodBounds = rectangle
+    ? new Cesium.Cartesian4(rectangle.west, rectangle.south, rectangle.east, rectangle.north)
+    : Cesium.Cartesian4.ZERO;
+  if (villageBoundaryLayer) {
+    const uniforms = villageBoundaryLayer.appearance.material.uniforms;
+    uniforms.floodImage = villageFloodImage;
+    uniforms.floodBounds = villageFloodBounds;
+  }
+}
+
+function villageOutlineGeometry(positions) {
+  const geometry = Cesium.PolylineGeometry.createGeometry(new Cesium.PolylineGeometry({
+    positions,
+    width: 2,
+    vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT,
+  }));
+  if (!geometry) return;
+  // Use longitude and latitude as texture coordinates so the outline samples the flood raster.
+  const vertices = geometry.attributes.position.values;
+  const coordinates = geometry.attributes.st.values;
+  const position = new Cesium.Cartesian3();
+  const location = new Cesium.Cartographic();
+  for (let i = 0, j = 0; i < vertices.length; i += 3, j += 2) {
+    Cesium.Cartesian3.fromArray(vertices, i, position);
+    Cesium.Ellipsoid.WGS84.cartesianToCartographic(position, location);
+    coordinates[j] = Cesium.Math.toDegrees(location.longitude);
+    coordinates[j + 1] = Cesium.Math.toDegrees(location.latitude);
+  }
+  return geometry;
+}
+
+export function setupVillageBoundaries(features) {
+  if (!viewer) return;
+  clearVillageEntities();
+  const color = Cesium.Color.fromCssColorString('#f5d68c');
+  const outlines = [];
+  for (const { geometry, properties = {} } of features) {
+    const { id, name, coordinates } = properties;
+    const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
+      : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
+    for (const ring of polygons.flat()) {
+      if (ring.length < 4) continue;
+      const positions = ring.map(([longitude, latitude]) => {
+        const location = Cesium.Cartographic.fromDegrees(longitude, latitude);
+        const height = viewer.scene.globe.getHeight(location) ?? 0;
+        return Cesium.Cartesian3.fromRadians(location.longitude, location.latitude, height);
+      });
+      const geometry = villageOutlineGeometry(positions);
+      if (geometry) outlines.push(new Cesium.GeometryInstance({ geometry }));
+    }
+    if (!coordinates) continue;
+    const label = viewer.entities.add({
+      id: `village-label-${id}`,
+      name,
+      position: Cesium.Cartesian3.fromDegrees(coordinates.longitude, coordinates.latitude),
+      label: {
+        text: name,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        font: '600 12px sans-serif',
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.BLACK,
+        outlineWidth: 3,
+        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+      },
+    });
+    villageEntityMap.set(id, label);
+  }
+  if (outlines.length) {
+    villageBoundaryLayer = viewer.scene.primitives.add(new Cesium.Primitive({
+      geometryInstances: outlines,
+      appearance: new Cesium.PolylineMaterialAppearance({
+        material: new Cesium.Material({
+          fabric: {
+            type: 'AjiVillageOutline',
+            uniforms: { color, floodImage: villageFloodImage, floodBounds: villageFloodBounds },
+            source: VILLAGE_OUTLINE_MATERIAL,
+          },
+        }),
+        renderState: { depthTest: { enabled: false } },
+      }),
+      asynchronous: false,
+      compressVertices: false,
+      allowPicking: false,
+    }));
+  }
+  viewer.scene.requestRender();
+}
+
 export function setupVillageMarkers(villages) {
   if (!viewer) return;
 
-  villageEntityMap.forEach(e => viewer.entities.remove(e));
-  villageEntityMap.clear();
+  clearVillageEntities();
   const mappedVillages = villages.filter(v => villagePosition(v));
   if (!mappedVillages.length) {
     focusRequest++;
@@ -481,7 +601,7 @@ export function setupVillageMarkers(villages) {
 export function updateVillageMarkers(villages) {
   villages.forEach(v => {
     const entity = villageEntityMap.get(v.id);
-    if (!entity) return;
+    if (!entity?.point) return;
     entity.point.pixelSize = populationDotDiameter(v.population, villagePopulationMaximum) || 6;
     const fatalities = villageImpact(v).fatalities;
     entity.point.outlineColor = fatalities > 0

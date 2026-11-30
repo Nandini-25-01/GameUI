@@ -57,7 +57,7 @@ const RUNOFF_SURFACE = `
     vec3 shallow = vec3(0.13, 0.56, 0.68);
     vec3 surface = mix(deep, shallow, 0.31 + 0.33 * water + 0.13 * across);
     material.diffuse = mix(surface, vec3(0.65, 0.87, 0.91), 0.48 * glints);
-    material.alpha = front * banks * (0.69 + 0.22 * strength);
+    material.alpha = front * banks * (0.69 + 0.22 * strength) * runoffOpacity;
     return material;
   }
 `;
@@ -97,7 +97,7 @@ export class RunoffLayer {
       sum + Cesium.Cartesian3.distance(positions[index], position), 0);
     this.material = new Cesium.Material({ fabric: {
       type: 'AjiRunoffSurface',
-      uniforms: { wetFront: 0, flowSeconds: 0, strength: 0.5, repeats: Math.max(25, metres / 160) },
+      uniforms: { wetFront: 0, flowSeconds: 0, strength: 0.5, runoffOpacity: 1, repeats: Math.max(25, metres / 160) },
       source: RUNOFF_SURFACE,
     } });
     this.primitive = viewer.scene.primitives.add(new Cesium.Primitive({
@@ -124,6 +124,7 @@ export class RunoffLayer {
     uniforms.wetFront = runoff.progress === 1 ? 1.021 : runoff.progress;
     uniforms.flowSeconds = runoff.flowSeconds;
     uniforms.strength = runoff.progress < 1 ? .46 : .46 + .54 * runoff.strength;
+    uniforms.runoffOpacity = runoff.opacity ?? 1;
   }
 
   destroy() {

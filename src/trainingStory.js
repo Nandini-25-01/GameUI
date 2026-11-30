@@ -1,22 +1,24 @@
 import { gameRequest } from './serverSimulation.js';
 import { peakExposureSummary } from './trainingPresentation.js';
-let catalogue = null;
+let catalogueRequest = null;
 const eventNames = {
   S053: 'Small monsoon flood', S156: 'Moderate monsoon flood', S303: 'Large monsoon flood',
   R049: 'Two rainfall bursts', R026: 'Prolonged high inflow', R037: 'Three inflow peaks',
   V043: 'Very large flood', R004: 'Sharp inflow peak', R086: 'Reference flood pattern', V028: 'Extreme design flood'
 };
-export async function initTrainingStory() {
-  const select = document.getElementById('trainingFlood');
-  if (catalogue) return;
-  catalogue = await gameRequest('/scenarios');
-  const challenge = new Option('Challenge · unseen event', 'challenge', true, true);
-  select.replaceChildren(challenge, ...catalogue.events.map(event => {
-    const option = document.createElement('option');
-    option.value = event.id; option.textContent = `${eventNames[event.id] || event.description} · practice`;
-    option.title = `${event.id} · ${event.description}`;
-    return option;
-  }));
+export function loadTrainingEvents() {
+  catalogueRequest ??= gameRequest('/scenarios').then(({ events }) => {
+    const select = document.getElementById('trainingFlood');
+    select.append(...events.map(event => {
+      const option = new Option(`${eventNames[event.id] || event.description} · practice`, event.id);
+      option.title = `${event.id} · ${event.description}`;
+      return option;
+    }));
+  }).catch(error => {
+    catalogueRequest = null;
+    throw error;
+  });
+  return catalogueRequest;
 }
 export function trainingFlood() {
   const value = document.getElementById('trainingFlood').value;
@@ -25,6 +27,7 @@ export function trainingFlood() {
 export function updateTrainingStory(metrics) {
   const s = metrics.serverState;
   document.getElementById('trainingStory').hidden = !s;
+  document.getElementById('trainingConnection').hidden = !s || !metrics.serverError;
   document.getElementById('gameControlDeck').dataset.serverMode = String(Boolean(s));
   for (const id of ['durationSelect', 'durationLabel', 'toggleDateModeBtn']) {
     const element = document.getElementById(id);
@@ -45,7 +48,6 @@ export function updateTrainingStory(metrics) {
   if (gateTitle) gateTitle.textContent = s ? 'Your gate decision' : 'Radial Spillway Gate Opening';
   const dates = document.getElementById('dateControlDeck');
   if (dates) dates.style.display = s ? 'none' : '';
-  document.querySelector('#impactCard h2').textContent = 'Settings';
   document.getElementById('impactMetricLabel').textContent = s ? 'Estimated residents in flooded areas' : 'Game fatalities';
   const label = document.querySelector('.score-label');
   if (label) label.textContent = s ? 'Population exposed ≥ 0.1 m' : 'Downstream Casualties';
@@ -65,19 +67,6 @@ export function updateTrainingStory(metrics) {
     knob.setAttribute('aria-valuetext', s ? `Setting ${metrics.selectedGateGroups} of 3${locked ? ', locked' : ''}` : `${Math.round(metrics.gatePercent)} percent`);
   }
   if (!s) return;
-  if (s.phase === 'OBSERVATION') reviewKey = null;
-  document.getElementById('trainingMessage').textContent = s.phase === 'OBSERVATION'
-    ? (metrics.knobLocked ? 'Applying your decision…' : 'Check the inflow outlook, then choose a gate setting and execute.')
-    : s.phase === 'RESOLUTION' ? 'Decision locked during playback.' : 'Scenario complete.';
-  document.getElementById('trainingClock').textContent = `${s.phase === 'OBSERVATION' ? 'Choose your action' : s.phase === 'RESOLUTION' ? 'Playing the result' : 'Review your decision'} · Flood hour ${s.modelHour.toFixed(1)}`;
-  const select = document.getElementById('trainingFlood'); select.disabled = s.phase !== 'OBSERVATION';
-  document.getElementById('trainingNewRun').textContent = select.value === 'challenge' ? 'New round' : 'Load practice event';
-  document.getElementById('trainingReplay').disabled = s.phase === 'RESOLUTION';
-  const round = s.exerciseMode === 'challenge' && s.phase !== 'DEBRIEF'
-    ? 'Unseen event · revealed in the review' : eventNames[s.flood] || s.flood;
-  document.getElementById('trainingRoundNote').textContent = `${round}. Replay code ${s.seed ?? '—'}.`;
-  document.getElementById('trainingGateChoice').textContent = `Setting ${metrics.selectedGateGroups} of 3`;
-  document.getElementById('trainingModelDetails').textContent = 'These are saved model configurations, not opening percentages. Your choice stays fixed during playback. The physical gates in each group still need confirmation.';
   const f = metrics.forecast;
   drawForecast(f);
   document.getElementById('forecastPeakValue').textContent = f ? `${range(f.peakRangeM3s ?? [f.peakM3s, f.peakM3s])} m³/s` : '—';
@@ -85,10 +74,7 @@ export function updateTrainingStory(metrics) {
   document.getElementById('trainingOutlookNote').textContent = f?.caseCount
     ? `The shaded range comes from ${f.caseCount} saved cases with similar inflows through hour ${f.asOfHour}.`
     : '';
-  const error = document.getElementById('trainingError');
-  error.textContent = metrics.serverError || '';
-  error.hidden = !metrics.serverError;
-  document.getElementById('trainingReconnect').hidden = !metrics.serverError;
+  document.getElementById('trainingError').textContent = metrics.serverError || '';
 }
 
 export function renderExposure(metrics) {
@@ -121,7 +107,6 @@ export function renderExposure(metrics) {
 
 const number = value => Math.round(value).toLocaleString('en-IN');
 const range = values => values[0] === values[1] ? number(values[0]) : `${number(values[0])}–${number(values[1])}`;
-let reviewKey = null;
 
 function reviewTable(headers, rows) {
   const wrap = document.createElement('div'); wrap.className = 'training-table-wrap';
@@ -139,29 +124,22 @@ function reviewTable(headers, rows) {
 export function renderTrainingDebrief(metrics) {
   const s = metrics.serverState;
   const review = document.getElementById('trainingDecisionReview');
-  const next = document.getElementById('trainingNextRound');
   const card = document.querySelector('.gameover-card');
   const subtitle = document.getElementById('goSubtitle');
   const grade = document.getElementById('goGrade');
   if (!s) {
-    review.hidden = true; next.hidden = true; card.dataset.training = 'false';
+    review.hidden = true; card.dataset.training = 'false';
     subtitle.hidden = false; grade.hidden = false;
     return false;
   }
   card.dataset.training = 'true';
-  const modal = document.getElementById('gameOverModal'); modal.classList.remove('hidden');
   document.getElementById('goTitle').textContent = 'Flood impact';
   subtitle.hidden = true; grade.hidden = true;
   document.getElementById('goScoreLabel').textContent = 'Estimated residents exposed at peak';
   const summary = peakExposureSummary(s);
   document.getElementById('goScore').textContent = summary ? number(summary.total) : '—';
-  document.getElementById('restartBtn').textContent = 'Replay this round';
-  next.hidden = false;
-  next.textContent = s.exerciseMode === 'challenge' ? 'New challenge' : 'New practice run';
+  document.getElementById('restartBtn').textContent = 'Replay this flood';
   review.hidden = false;
-  const key = `${s.seed}:${s.flood}:${s.gateGroups}`;
-  if (reviewKey === key) return true;
-  reviewKey = key;
   review.replaceChildren();
   review.append(reviewTable(['Village', 'Exposed', 'Outside model'],
     (summary?.rows ?? s.villages).map(v => [v.name, summary ? number(v.exposed) : '—',

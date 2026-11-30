@@ -1,11 +1,10 @@
 import { renderExposure } from './trainingStory.js';
-import { FatalityHistory, maximumPopulation, populationDotDiameter, villageImpact } from './villageVisuals.js';
+import { FatalityHistory, villageImpact } from './villageVisuals.js';
 
 let history = new FatalityHistory();
 let previousKey = '';
-let previousLegendKey = '';
 export function resetImpactVisuals() {
-  history.reset(); previousKey = ''; previousLegendKey = '';
+  history.reset(); previousKey = '';
   const list = document.getElementById('fatalityVillageList');
   list?.replaceChildren();
   if (list) delete list.dataset.exposureKey;
@@ -14,32 +13,11 @@ export function resetImpactVisuals() {
   drawHistory(history.samples);
 }
 
-export function updatePopulationLegend(villages) {
-  const legend = document.getElementById('populationDotLegend');
-  if (!legend) return;
-  const maximum = maximumPopulation(villages);
-  const key = String(maximum);
-  if (key === previousLegendKey) return;
-  previousLegendKey = key;
-  legend.replaceChildren();
-  // Exact scenario-relative scale, including scenarios with large populations.
-  const amounts = [maximum / 4, maximum / 2, maximum].map(Math.round);
-  for (const count of amounts) {
-    const item = document.createElement('span'); item.className = 'population-legend-item';
-    const dot = document.createElement('i');
-    const diameter = populationDotDiameter(count, maximum);
-    dot.style.width = `${diameter}px`; dot.style.height = `${diameter}px`;
-    dot.setAttribute('aria-hidden', 'true');
-    item.append(dot, document.createTextNode(count.toLocaleString('en-IN'))); legend.append(item);
-  }
-}
-
 export function updateImpactVisuals(metrics) {
   const villages = metrics.villages || [];
-  if (renderExposure(metrics)) { updatePopulationLegend(villages); return; }
+  if (renderExposure(metrics)) return;
   const chart = document.getElementById('fatalityChart'); if (chart) chart.hidden = false;
   const values = document.getElementById('impactValues'); if (values) values.style.display = '';
-  updatePopulationLegend(villages);
   const impacts = villages.map(villageImpact);
   const total = impacts.reduce((sum, v) => sum + v.fatalities, 0);
   const seconds = Math.max(0, metrics.simulatedSeconds || 0);

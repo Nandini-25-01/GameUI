@@ -457,7 +457,9 @@
     .preview-inflow label { display: grid; gap: 4px; font-size: 11px; }
     .preview-inflow [hidden] { display: none; }
     #previewHBVPicker { max-width: 19rem; margin: 7px 0; }
-    .preview-inflow select, .preview-inflow input {
+    .preview-exercise:not([hidden]) { display: grid; gap: 4px; margin-top: 8px; font-size: 11px; }
+    .preview-exercise select { width: 100%; }
+    .preview-exercise select, .preview-inflow select, .preview-inflow input {
       min-height: 34px;
       padding: 4px 8px;
       border: 1px solid var(--panel-border);
@@ -1223,9 +1225,11 @@
       transition: opacity 0.2s ease, max-height 0.3s ease;
     }
 
-    .hydro-map-card.collapsed, .deck-right-panel.collapsed, .floodplain-card.collapsed, .impact-card.collapsed {
+    .hydro-map-card.collapsed, .floodplain-card.collapsed {
       display: none !important;
     }
+
+    .hydro-map-card > * { flex-shrink: 0; }
 
     .floodplain-card {
       pointer-events: auto;
@@ -1242,6 +1246,7 @@
     .floodplain-card [role="status"]:empty { display: none; }
     .flood-time-controls { margin: 8px 0 12px; padding: 9px; border: 1px solid #3b6478; border-radius: 8px; background: #142c3b; }
     .flood-time-controls[hidden] { display: none; }
+    #floodTimeControls[hidden] ~ .flood-result { display: none; }
     .flood-time-head { display: flex; justify-content: space-between; align-items: center; color: #e0f2fe; font-size: 11px; }
     .flood-time-controls input { width: 100%; margin: 8px 0; accent-color: #38bdf8; }
     .flood-time-controls button { padding: 5px 8px; background: #18516b; border: 1px solid #38bdf8; border-radius: 6px; color: #e0f2fe; cursor: pointer; font: inherit; font-size: 11px; }
@@ -1310,7 +1315,6 @@
       letter-spacing: -0.2px;
       line-height: 1.2;
     }
-    .flood-depth-legend { display: none; }
     .floodplain-map { width: 100%; height: auto; display: block; border: 1px solid #506374; border-radius: 9px; background: #26352d; }
     .floodplain-key { display: flex; flex-wrap: wrap; gap: 7px 12px; align-items: center; margin: 9px 0; font-size: 10px; color: #e2e8f0; }
     .floodplain-key span { display: inline-flex; align-items: center; gap: 5px; }
@@ -1323,16 +1327,10 @@
     .floodplain-villages { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .floodplain-villages button { text-align: left; padding: 7px 8px; border: 1px solid #334155; border-radius: 7px; color: #e2e8f0; background: #172438; cursor: pointer; font: inherit; font-size: 11px; }
     .floodplain-villages button:hover, .floodplain-villages button:focus-visible { border-color: #38bdf8; }
-    .floodplain-villages small { display: block; color: #fda4af; margin-top: 2px; }
+    .floodplain-villages small { display: block; color: #cbd5e1; margin-top: 2px; }
+    .floodplain-populations h3 { margin: 12px 0 6px; font-size: 13px; }
 
     .fatality-village:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
-    .population-legend { border: 1px solid #334155; border-radius: 8px; padding: 9px; color: #cbd5e1; font-size: 11px; }
-    .population-legend-items { display: flex; align-items: flex-end; justify-content: space-around; gap: 6px; margin: 8px 0; }
-    .population-legend-item { display: inline-flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; }
-    .population-legend-item i { display: block; border-radius: 50%; background: #10b981; outline: 1px solid white; }
-    .impact-card { pointer-events: auto; padding: 16px; background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 14px; }
-    .impact-card h2 { font-size: 16px; margin: 0 0 5px; }
-    .impact-card p { font-size: 11px; color: #cbd5e1; line-height: 1.5; margin: 7px 0; }
     .fatality-total { font: 800 32px monospace; color: #fb7185; }
     .fatality-time { color: #cbd5e1; font-size: 11px; }
     .fatality-chart[hidden] { display: none !important; }
@@ -1586,32 +1584,7 @@
       white-space: nowrap;
     }
 
-    /* Right Panel: Downstream Village Status (contained in deck-right-column) */
-    .deck-right-panel {
-      pointer-events: auto;
-      background: var(--panel-bg);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid var(--panel-border);
-      border-radius: 14px;
-      padding: 14px 16px;
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
-    }
-
-    .right-panel-title {
-      font-size: 13px;
-      font-weight: 700;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      color: #fff;
-    }
-
-    #populationSourceNote a, .source-note a {
+    .source-note a {
       color: #7dd3fc;
       text-underline-offset: 2px;
     }
@@ -1621,23 +1594,6 @@
       line-height: 1.5;
       color: #cbd5e1;
     }
-
-    .road-network-controls {
-      padding: 8px 10px;
-      border: 1px solid var(--panel-border);
-      border-radius: 8px;
-    }
-
-    .road-network-controls button {
-      padding: 6px 10px;
-      color: #e0f2fe;
-      background: #0c4a6e;
-      border: 1px solid #38bdf8;
-      border-radius: 6px;
-      cursor: pointer;
-    }
-
-    .road-network-controls button:disabled { opacity: 0.5; cursor: wait; }
 
     .village-list {
       display: flex;
@@ -1874,11 +1830,8 @@
 
     /* Game Over Modal */
     .gameover-modal {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
+      position: fixed;
+      inset: 0;
       background: rgba(4, 7, 18, 0.85);
       backdrop-filter: blur(12px);
       z-index: 2000;
@@ -1945,6 +1898,19 @@
       font-weight: 700;
       color: var(--primary);
     }
+
+    .gameover-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .gameover-actions .select-btn { min-height: 48px; font-size: 14px; }
+    .gameover-actions .select-btn:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 3px; }
+    .gameover-actions .select-btn:disabled { opacity: .6; cursor: wait; }
+    .gameover-actions .go-new-run { background: #1e293b; color: #f8fafc; border: 1px solid #475569; }
+    .go-action-status { font-size: 12px; color: #cbd5e1; }
 
     /* Toast Notification */
     .game-toast {
@@ -2176,17 +2142,17 @@
     .exposure-value { font-size: 14px; font-weight: 700; color: #7dd3fc; }
     .exposure-note { display: block; font-size: 10px; line-height: 1.5; color: var(--text-muted); margin-top: 4px; }
 
-    /* Settings follows the existing panel typography and neutral controls. */
-    .impact-card {
-      padding: 14px;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    .training-story { padding-top: 10px; border-top: 1px solid var(--panel-border); color: var(--text-main); font-size: 11px; line-height: 1.5; }
+    .training-story .source-note { margin: 6px 0; }
+    .training-connection {
+      flex: 0 0 auto;
+      padding: 8px 14px;
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
     }
-    .impact-card h2 { font: inherit; font-size: 13px; font-weight: 700; color: #fff; margin: 0 0 10px; }
-    .training-story { padding: 0; margin-bottom: 10px; color: var(--text-main); font-size: 11px; line-height: 1.5; }
-    .training-story label { display: block; margin: 10px 0 6px; color: var(--text-muted); font-size: 11px; font-weight: 500; }
-    .training-story select, .training-story button {
+    .training-story button {
       font-family: inherit;
       font-size: 12px;
       font-weight: 500;
@@ -2198,12 +2164,8 @@
       background: rgba(255, 255, 255, 0.05);
       color: var(--text-main);
     }
-    .training-story select { display: block; margin-top: 5px; }
-    .training-story select option { background: #111827; color: var(--text-main); }
     .training-story button { cursor: pointer; }
     .training-story button:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--primary); }
-    .training-actions { display: flex; gap: 8px; }
-    .training-actions > button { flex: 1; min-width: 0; }
     .training-story button:disabled { opacity: .5; cursor: default; }
     .training-review { text-align: left; color: var(--text-main); font-size: 11px; line-height: 1.5; }
     .training-review .hydro-section-heading { margin-top: 12px; }
@@ -2216,9 +2178,10 @@
     .training-review button { font: inherit; color: var(--primary); background: transparent; border: 1px solid var(--panel-border); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
     .gameover-card[data-training="true"] .go-score-val { color: var(--primary); }
     .gameover-card[data-training="true"] .go-grade { font-size: 12px; font-weight: 500; }
-    .training-story .training-clock { color: var(--text-muted); font-size: 10px; font-weight: 400; }
     .training-story [hidden] { display: none; }
-    #exposureDetails summary { cursor: pointer; font-size: 11px; padding: 8px 0; color: #cbd5e1; }
+    .training-story details > summary, .floodplain-card details > summary { cursor: pointer; font-size: 11px; padding: 8px 0; color: #cbd5e1; }
+    .game-deck[data-server-mode="false"] #impactIntro,
+    .game-deck[data-server-mode="false"] #impactValues > p { display: none; }
     #gateSettingsHint { font-size: 11px; color: #94a3b8; text-align: center; margin: 6px 0 0; }
     @media (min-width: 1051px) {
       .game-deck {
@@ -2302,6 +2265,9 @@
         <span class="preview-status-dot" aria-hidden="true"></span>
         <span id="previewStatusText">Preparing the landscape…</span>
       </div>
+      <label class="preview-exercise" id="previewExercise" hidden>Flood exercise
+        <select id="trainingFlood"><option value="challenge">Challenge · unseen event</option></select>
+      </label>
     </div>
     <div class="preview-actions">
       <button class="preview-btn" id="previewMapModeBtn" type="button" aria-pressed="false" hidden>2D map</button>
@@ -2428,7 +2394,7 @@
             </div>
           </div>
 
-          <p id="gateSettingsHint" hidden>Choose gate groups in Settings.</p>
+          <p id="gateSettingsHint" hidden>Turn the knob to choose a gate setting.</p>
           <div class="preset-group">
             <button class="preset-btn" data-val="0">0% (Closed)</button>
             <button class="preset-btn" data-val="25">25%</button>
@@ -2486,13 +2452,15 @@
         <!-- View Switcher Tabs -->
         <div class="deck-side-tabs" role="tablist" aria-label="Right panel view">
           <button class="side-tab-btn active" id="tabShowMap" data-view="map" role="tab" aria-selected="true" aria-controls="hydroMapCard">Rainfall</button>
-          <button class="side-tab-btn" id="tabShowVillages" data-view="villages" role="tab" aria-selected="false" aria-controls="settlementsCard">Settlements</button>
           <button class="side-tab-btn" id="tabShowFloodplain" data-view="floodplain" role="tab" aria-selected="false" aria-controls="floodplainCard" disabled>Floodplain</button>
-          <button class="side-tab-btn" id="tabShowImpact" data-view="impact" role="tab" aria-selected="false" aria-controls="impactCard">Settings</button>
         </div>
 
-        <!-- Side Panel 1: Localized precipitation map -->
-        <section class="deck-side-panel hydro-map-card" id="hydroMapCard" role="tabpanel" aria-labelledby="tabShowMap hydroPanelHeading">
+        <div id="trainingConnection" class="training-story training-connection" hidden>
+          <p id="trainingError" role="status"></p>
+          <button id="trainingReconnect" type="button">Reconnect</button>
+        </div>
+
+        <section class="deck-side-panel hydro-map-card" id="hydroMapCard" role="tabpanel" aria-labelledby="tabShowMap">
           <div class="hydro-panel-header">
             <div>
               <div class="hydro-eyebrow">Basin intelligence</div>
@@ -2512,12 +2480,6 @@
             <span>Valid <b id="hydroLiveTime">—</b></span>
           </div>
 
-          <!-- Main canvas - 2D catchment map -->
-          <figure class="hydro-map-figure">
-            <canvas id="hydroMapCanvas" width="720" height="920" role="img" aria-label="Localized precipitation heatmap and dam location"></canvas>
-            <figcaption class="hydro-map-caption" id="hydroMapCaption">Random storm cell</figcaption>
-          </figure>
-
           <!-- Current event summary -->
           <div class="hydro-kpi-grid" aria-label="Precipitation summary">
             <div class="hydro-kpi">
@@ -2534,7 +2496,26 @@
             </div>
           </div>
 
-          <!-- Seven-day context -->
+          <figure class="hydro-map-figure">
+            <canvas id="hydroMapCanvas" width="720" height="920" role="img" aria-label="Localized precipitation heatmap and dam location"></canvas>
+            <figcaption class="hydro-map-caption" id="hydroMapCaption">Random storm cell</figcaption>
+          </figure>
+
+          <section id="trainingStory" hidden class="training-story" aria-labelledby="inflowOutlookHeading">
+            <h2 class="hydro-panel-title" id="inflowOutlookHeading">Inflow outlook</h2>
+            <div class="training-forecast-kpis">
+              <div class="hydro-kpi"><span class="hydro-kpi-label">Peak inflow range</span><span class="hydro-kpi-value cyan" id="forecastPeakValue">—</span></div>
+              <div class="hydro-kpi"><span class="hydro-kpi-label">Time to peak</span><span class="hydro-kpi-value blue" id="forecastPeakTime">—</span></div>
+            </div>
+            <canvas id="trainingForecastChart" width="440" height="160" style="width:100%;height:auto" role="img" aria-label="Inflow outlook"></canvas>
+            <p id="trainingOutlookNote" class="source-note"></p>
+            <p id="runoffMapNote" class="source-note" hidden>The map illustrates the runoff route to the dam.</p>
+            <details class="source-note">
+              <summary>Gate settings</summary>
+              <p>Settings 1, 2, and 3 open one, two, or three model gate groups. Your choice stays fixed during playback. Physical gate assignments still need confirmation.</p>
+            </details>
+          </section>
+
           <div class="hydro-trend-card">
             <div class="hydro-section-heading">
               <span>7-day rainfall context</span>
@@ -2542,30 +2523,36 @@
             </div>
             <div class="hydro-trend-bars" id="hydroTrendBars" role="img" aria-label="Seven-day daily precipitation bar chart"></div>
           </div>
-
         </section>
 
         <section class="floodplain-card collapsed" id="floodplainCard" role="tabpanel" aria-labelledby="tabShowFloodplain">
-          <h2>Aji IV floodplain and settlements</h2>
-          <div class="flood-time-controls" id="floodTimeControls" hidden>
-            <div class="flood-time-head"><label for="floodTimeSlider">Estimated flood time</label><output id="floodTimeHour">Hour 10.0</output></div>
-            <input id="floodTimeSlider" type="range" min="20" max="180" step="1" value="20">
-            <button id="floodFollowBtn" type="button" aria-pressed="true">Following run</button>
+          <h2>Floodplain</h2>
+          <p id="floodplainStatus" role="status">Loading floodplain data…</p>
+          <div id="floodplainMapContent" hidden>
+            <div class="flood-time-controls" id="floodTimeControls" hidden>
+              <div class="flood-time-head"><label for="floodTimeSlider">Estimated flood time</label><output id="floodTimeHour">Hour 10.0</output></div>
+              <input id="floodTimeSlider" type="range" min="20" max="180" step="1" value="20">
+              <button id="floodFollowBtn" type="button" aria-pressed="true">Following run</button>
 
-            <!-- Inflow telemetry -->
-            <div class="flood-metrics-bar">
-              <div class="flood-metric-chip">
-                <span class="flood-metric-label">🌊 Inflow Value</span>
-                <span class="flood-metric-val cyan" id="floodInflowVal">0 m³/s</span>
-                <span class="flood-metric-sub" id="floodInflowSub">Catchment inflow</span>
+              <div class="flood-metrics-bar">
+                <div class="flood-metric-chip">
+                  <span class="flood-metric-label">🌊 Inflow Value</span>
+                  <span class="flood-metric-val cyan" id="floodInflowVal">0 m³/s</span>
+                  <span class="flood-metric-sub" id="floodInflowSub">Catchment inflow</span>
+                </div>
               </div>
+              <div class="flood-time-summary" id="floodTimeSummary"></div>
+              <canvas class="flood-time-chart" id="floodHydrographCanvas" width="720" height="320" role="img" aria-label="Reservoir inflow and dam release over model time"></canvas>
             </div>
-
-            <div class="flood-time-summary" id="floodTimeSummary"></div>
-            <canvas class="flood-time-chart" id="floodHydrographCanvas" width="720" height="320" role="img" aria-label="Estimated reservoir inflow and dam release over model time"></canvas>
-
-            <!-- Compact High-Contrast Water Depth Scale -->
-            <div class="flood-depth-legend-card" role="region" aria-label="Flood water depth classification scale">
+            <canvas class="floodplain-map" id="floodplainCanvas" width="720" height="760" role="img" aria-label="Floodplain map with inundation and four downstream settlements"></canvas>
+            <div class="floodplain-key">
+              <span><i class="floodplain-swatch water"></i> Flood water</span>
+              <span><i class="floodplain-swatch boundary"></i> Village boundary</span>
+              <span><i class="floodplain-swatch settlement"></i> Settlement centre</span>
+              <span><i class="floodplain-swatch dam"></i> Dam</span>
+              <span><i class="floodplain-swatch road"></i> Road</span>
+            </div>
+            <div class="flood-depth-legend-card flood-result" role="region" aria-label="Flood water depth classification scale">
               <div class="depth-legend-header">
                 <span class="depth-legend-title">🌊 Water depth</span>
                 <span class="depth-legend-unit">HEC-RAS 2D</span>
@@ -2593,107 +2580,45 @@
                 </div>
               </div>
             </div>
-
-            <img class="flood-depth-legend" src="/api/aji4/legend.png" alt="Water depth colour legend" style="display: none;">
+            <section class="floodplain-populations" aria-labelledby="villagePopulationHeading">
+              <h3 id="villagePopulationHeading">Estimated village populations</h3>
+              <div class="floodplain-villages" id="floodplainVillageList"></div>
+            </section>
+            <p class="source-note">Road passability is unknown. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>
           </div>
-          <canvas class="floodplain-map" id="floodplainCanvas" width="720" height="760" role="img" aria-label="Floodplain map with inundation and four downstream settlements"></canvas>
-          <div class="floodplain-key">
-            <span><i class="floodplain-swatch water"></i> Flood water</span>
-            <span><i class="floodplain-swatch boundary"></i> Village boundary</span>
-            <span><i class="floodplain-swatch settlement"></i> Settlement centre</span>
-            <span><i class="floodplain-swatch dam"></i> Dam</span>
-            <span><i class="floodplain-swatch road"></i> Road</span>
-          </div>
-          <div class="floodplain-villages" id="floodplainVillageList"></div>
-          <p id="floodplainStatus" role="status">Loading floodplain data…</p>
-          <p>Road passability is unknown.</p>
-        </section>
 
-        <section class="impact-card collapsed" id="impactCard" role="tabpanel" aria-labelledby="tabShowImpact">
-          <h2>Settings</h2>
-          <section id="trainingStory" hidden class="training-story" aria-label="Scenario settings">
-            <div class="hydro-section-heading"><span>Inflow outlook</span></div>
-            <div class="training-forecast-kpis">
-              <div class="hydro-kpi"><span class="hydro-kpi-label">Peak inflow range</span><span class="hydro-kpi-value cyan" id="forecastPeakValue">—</span></div>
-              <div class="hydro-kpi"><span class="hydro-kpi-label">Time to peak</span><span class="hydro-kpi-value blue" id="forecastPeakTime">—</span></div>
-            </div>
-            <canvas id="trainingForecastChart" width="440" height="160" style="width:100%;height:auto" role="img" aria-label="Inflow outlook"></canvas>
-            <p id="trainingOutlookNote" class="source-note"></p>
-            <p id="runoffMapNote" class="source-note" hidden>The map illustrates the runoff route to the dam.</p>
-            <p id="trainingClock" class="training-clock"></p>
-            <label>Training event <select id="trainingFlood"><option value="challenge">Challenge · unseen event</option></select></label>
-            <div class="training-actions"><button id="trainingNewRun" type="button">New round</button><button id="trainingReplay" type="button">Replay round</button></div>
-            <p id="trainingRoundNote" class="source-note">The event is revealed after your decision.</p>
-            <div class="hydro-observation-strip"><span>Your choice</span><b id="trainingGateChoice">Setting 3 of 3</b></div>
-            <p id="trainingMessage"></p>
-            <div class="source-note" aria-label="Gate settings explained">
-              <div class="hydro-section-heading"><span>Gate settings</span></div>
-              <p>Setting 1: one model gate group open.<br>Setting 2: two model gate groups open.<br>Setting 3: all three model gate groups open.</p>
-              <p id="trainingModelDetails"></p>
-            </div>
-            <p id="trainingError" role="status" hidden></p>
-            <button id="trainingReconnect" type="button" hidden>Reconnect</button>
-          </section>
           <details id="exposureDetails">
             <summary>Village impacts</summary>
             <p id="impactIntro">Village results appear after your decision.</p>
             <div id="impactValues">
               <div class="hydro-kpi training-exposure-total"><span class="hydro-kpi-label" id="impactMetricLabel">Estimated residents in flooded areas</span><strong class="hydro-kpi-value cyan" id="fatalityTotal">0</strong></div>
               <div class="fatality-time" id="fatalityTime">Awaiting the gate decision</div>
-              <p>Simulation totals from the current run</p>
+              <p></p>
               <canvas id="fatalityChart" class="fatality-chart" width="600" height="230" role="img" aria-label="Cumulative simulated fatalities"></canvas>
               <div id="fatalityVillageList"></div>
               <p>Evacuation and fatalities are not modelled.</p>
             </div>
           </details>
-        </section>
 
-        <!-- Side Panel 2: Downstream Village Status & Evacuation Routes -->
-        <div class="deck-right-panel collapsed" id="settlementsCard" role="tabpanel" aria-labelledby="tabShowVillages">
-          <div class="right-panel-title">
-            <span>Downstream Settlements</span>
-            <span style="font-size: 10px; color: var(--text-muted);" id="riverBasinSub">Aji River Basin</span>
-          </div>
+          <details id="legacySettlements" hidden>
+            <summary>Settlement status</summary>
+            <div class="evac-banner" id="evacBanner">
+              <span>🛡️ Evacuation Routes Ready</span>
+              <span style="font-size: 10px; font-weight: 700;">4 Safe Shelters</span>
+            </div>
 
-          <!-- Evacuation Route Status Banner -->
-          <div id="roadNetworkControls" class="road-network-controls source-note" hidden>
-            <button id="toggleRoadNetworkBtn" type="button" aria-pressed="false" disabled>Show road network</button>
-            <p id="roadNetworkStatus" role="status"></p>
-            <p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a> · <a href="/data/aji4/roads.geojson" target="_blank" rel="noopener noreferrer">Road geometry</a> · <a href="/data/aji4/roads_graph.json" target="_blank" rel="noopener noreferrer">Network graph</a></p>
-          </div>
-
-          <div id="populationGridControls" class="road-network-controls source-note" hidden>
-            <button id="togglePopulationGridBtn" type="button" aria-pressed="false" disabled>Show population distribution</button>
-            <p id="populationGridStatus" role="status"></p>
-            <p id="populationCellDetail" role="status">Enable the layer, then click a shaded cell to inspect it.</p>
-            <p>Each shaded square is a population cell, not a person. No flood or evacuation data is connected to this layer yet.</p>
-            <p><a href="/data/aji4/population-grid.geojson" target="_blank" rel="noopener noreferrer">Population cells and source information</a> · Meta/CIESIN CC BY 4.0 · DataMeet boundaries ODbL</p>
-          </div>
-          <div class="evac-banner" id="evacBanner">
-            <span>🛡️ Evacuation Routes Ready</span>
-            <span style="font-size: 10px; font-weight: 700;">4 Safe Shelters</span>
-          </div>
-
-          <div class="village-list" id="villageStatusList">
-            <!-- Populated by src/ui.js with live depth, casualty count, and shelter evacuation routes -->
-          </div>
-          <div class="population-legend"><strong>Population-sized map markers</strong><div id="populationDotLegend" class="population-legend-items"></div><span>Dot area is proportional to population. Colours indicate the existing game status.</span></div>
-          <details id="populationSourceNote" hidden style="font-size: 11px; line-height: 1.5; color: #cbd5e1; margin-top: 10px;">
-            <summary>Population source: Meta / CIESIN estimates</summary>
-            <p>HRSL v1.5.2 · approximately 30 m grid, summed within village boundaries.
-              Population reference year unspecified by the raster; these are not current census counts.</p>
-            <p><a href="https://registry.opendata.aws/dataforgood-fb-hrsl/" target="_blank" rel="noopener noreferrer">Meta / CIESIN population data (CC BY 4.0)</a><br>
-              <a href="https://github.com/datameet/indian_village_boundaries/tree/master/gj" target="_blank" rel="noopener noreferrer">DataMeet village boundaries (ODbL)</a><br>
-              <a href="/data/aji4/villages.geojson" target="_blank" rel="noopener noreferrer">Village data and extraction method</a></p>
-            <p>Flood outcomes, shelters and evacuation routes are simulated game scenarios.</p>
+            <div class="village-list" id="villageStatusList">
+              <!-- Populated by src/ui.js with live depth, casualty count, and shelter evacuation routes -->
+            </div>
           </details>
-        </div>
+
+        </section>
       </div>
     </div>
   </div>
 
   <!-- Game Over / Evaluation Modal -->
-  <div class="gameover-modal hidden" id="gameOverModal">
+  <div class="gameover-modal hidden" id="gameOverModal" role="dialog" aria-modal="true" aria-labelledby="goTitle">
     <div class="gameover-card">
       <div class="go-title" id="goTitle">STORM RESULT</div>
       <div class="go-subtitle" id="goSubtitle">Simulation completed.</div>
@@ -2705,8 +2630,11 @@
       </div>
 
       <section id="trainingDecisionReview" class="training-review" aria-label="Decision review" hidden></section>
-      <button class="select-btn btn-primary" id="restartBtn">🔄 Try Again / Replay Storm</button>
-      <button class="select-btn" id="trainingNextRound" type="button" hidden>New challenge</button>
+      <div class="gameover-actions">
+        <button class="select-btn btn-primary" id="restartBtn" type="button">Replay this flood</button>
+        <button class="select-btn go-new-run" id="newRunBtn" type="button">New run</button>
+      </div>
+      <p class="go-action-status" id="goActionStatus" role="status" hidden></p>
     </div>
   </div>
 

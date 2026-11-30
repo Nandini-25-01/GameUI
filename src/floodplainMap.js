@@ -21,19 +21,16 @@ export function setFloodplainFrame(image, rectangle) {
 }
 
 export function setFloodplainImpacts(villages = []) {
-  const next = new Map(villages.map(village => [village.id, {
-    id: village.id, population: village.population, casualties: village.casualties
-  }]));
-  const previous = [...impacts.values()].map(v => `${v.id}:${v.casualties}`).join('|');
-  const current = [...next.values()].map(v => `${v.id}:${v.casualties}`).join('|');
-  if (previous === current) return;
+  const next = new Map(villages.map(village => [village.id, village.population]));
+  const populationsChanged = next.size !== impacts.size
+    || [...next].some(([id, population]) => population !== impacts.get(id));
+  if (!populationsChanged) return;
   impacts = next;
   for (const button of document.querySelectorAll('#floodplainVillageList [data-village-id]')) {
-    const impact = impacts.get(button.dataset.villageId);
-    const deaths = impact?.casualties || 0;
-    if (impact?.population) button.dataset.populationLabel = `Population ${impact.population.toLocaleString()}`;
-    const detail = button.querySelector('small');
-    if (detail) detail.textContent = deaths ? `${deaths.toLocaleString()} fatalities` : button.dataset.populationLabel;
+    const population = impacts.get(button.dataset.villageId);
+    if (population != null) {
+      button.querySelector('small').textContent = `${population.toLocaleString('en-IN')} residents`;
+    }
   }
   redraw();
 }
@@ -49,6 +46,7 @@ export function clearFloodplainView() {
   frameRectangle = null;
   impacts = new Map();
   selectedVillageId = null;
+  document.getElementById('floodplainMapContent').hidden = true;
   const canvas = document.getElementById('floodplainCanvas');
   canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
   const tab = document.getElementById('tabShowFloodplain');
@@ -56,13 +54,17 @@ export function clearFloodplainView() {
   const list = document.getElementById('floodplainVillageList');
   if (list) list.replaceChildren();
   const status = document.getElementById('floodplainStatus');
-  if (status) status.textContent = 'Floodplain data unavailable for this dam.';
+  if (status) status.textContent = 'Mapped inundation is unavailable for this dam.';
 }
 
 export async function loadFloodplainView(dam, onVillageSelect) {
   clearFloodplainView();
-  if (!dam?.inundationGeoJson || !dam?.villagesGeoJson) return;
+  if (!dam) return;
   const tab = document.getElementById('tabShowFloodplain');
+  if (!dam.inundationGeoJson || !dam.villagesGeoJson) {
+    if (tab) tab.disabled = false;
+    return;
+  }
   if (tab?.classList.contains('active')) tab.disabled = false;
   const version = loadVersion;
   const status = document.getElementById('floodplainStatus');
@@ -84,8 +86,10 @@ export async function loadFloodplainView(dam, onVillageSelect) {
     renderVillageList(floodplainData.villages, onVillageSelect);
     redraw();
     updateStatus();
+    document.getElementById('floodplainMapContent').hidden = false;
     const tab = document.getElementById('tabShowFloodplain');
     if (tab) tab.disabled = false;
+    return floodplainData.villages;
   } catch (error) {
     if (version !== loadVersion) return;
     if (status) status.textContent = 'Floodplain data could not be loaded.';
@@ -118,11 +122,10 @@ function renderVillageList(villages, onVillageSelect) {
     button.type = 'button';
     button.dataset.villageId = id;
     button.setAttribute('aria-pressed', 'false');
-    button.dataset.populationLabel = `Population ${(impacts.get(id)?.population || population).toLocaleString()}`;
     button.textContent = `${index + 1}. ${name}`;
     const detail = document.createElement('small');
-    const deaths = impacts.get(id)?.casualties || 0;
-    detail.textContent = deaths ? `${deaths.toLocaleString()} fatalities` : button.dataset.populationLabel;
+    const estimatedPopulation = impacts.get(id) ?? population;
+    detail.textContent = `${estimatedPopulation.toLocaleString('en-IN')} residents`;
     button.append(detail);
     button.addEventListener('click', () => selectVillage(id, onVillageSelect));
     list.append(button);
@@ -212,30 +215,22 @@ function drawFloodplain(mask, villages, dam, roads) {
   ctx.strokeStyle = '#102332'; ctx.lineWidth = 3; ctx.stroke();
   drawLabel(ctx, 'Aji IV dam', damX + 14, damY + 14, '#e0f2fe');
 
-  const maxPopulation = Math.max(1, ...villages.map(v => impacts.get(v.properties?.id)?.population || v.properties?.population || 0));
+  const maxPopulation = Math.max(1, ...villages.map(v => impacts.get(v.properties?.id) ?? v.properties?.population ?? 0));
   for (const [index, village] of villages.entries()) {
     const { id, name, coordinates } = village.properties || {};
     if (!coordinates) continue;
     const [x, y] = project([coordinates.longitude, coordinates.latitude]);
-    const impact = impacts.get(id);
-    const population = impact?.population || village.properties?.population || 0;
+    const population = impacts.get(id) ?? village.properties?.population ?? 0;
     const radius = populationMarkerSize(population, maxPopulation) / 1.1;
     if (id === selectedVillageId) {
       ctx.beginPath(); ctx.arc(x, y, radius + 10, 0, Math.PI * 2);
       ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4; ctx.stroke();
-    }
-    if (impact?.casualties > 0) {
-      ctx.beginPath(); ctx.arc(x, y, radius + 7, 0, Math.PI * 2);
-      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 5; ctx.stroke();
     }
     ctx.fillStyle = '#fb7185';
     ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
     ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#17212b'; ctx.fillText(String(index + 1), x, y + 1);
-    if (impact?.casualties > 0) {
-      drawLabel(ctx, `${impact.casualties.toLocaleString()} fatalities`, x + radius + 7, y - 35, '#fecaca');
-    }
     const labelY = y + ({ Morana: 32, Tarana: -38, Madhapar: 32, Balambha: -38 }[name] ?? -38);
     const labelX = x > width * .66 ? x - 138 : x + 19;
     ctx.strokeStyle = '#fda4af'; ctx.lineWidth = 2;

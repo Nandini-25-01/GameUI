@@ -29,29 +29,6 @@ export function initUI(options) {
       if (button && villageList.contains(button)) callbacks.onVillageSelect?.(button.dataset.villageId);
     });
   }
-  const roadsButton = document.getElementById('toggleRoadNetworkBtn');
-  if (roadsButton && !roadsButton.dataset.initialized) {
-    roadsButton.dataset.initialized = 'true';
-    roadsButton.addEventListener('click', () => {
-      const visible = callbacks.onToggleRoads?.(roadsButton.getAttribute('aria-pressed') !== 'true') ?? false;
-      roadsButton.setAttribute('aria-pressed', String(visible));
-      roadsButton.textContent = visible ? 'Hide road network' : 'Show road network';
-    });
-  }
-}
-
-export function setRoadNetworkState(state) {
-  const controls = document.getElementById('roadNetworkControls');
-  const button = document.getElementById('toggleRoadNetworkBtn');
-  const status = document.getElementById('roadNetworkStatus');
-  if (controls) controls.hidden = !(state.available || state.loading || state.error);
-  if (button) {
-    button.disabled = !state.available;
-    button.setAttribute('aria-pressed', String(Boolean(state.visible)));
-    button.textContent = state.visible ? 'Hide road network' : 'Show road network';
-  }
-  if (status) status.textContent = state.error || (state.loading ? 'Loading mapped roads…'
-    : state.available ? `${state.wayCount} road ways · OSM snapshot ${state.snapshot?.slice(0, 10) ?? 'unspecified'}. Flood passability not assessed.` : '');
 }
 
 export function renderDamSelectionModal(filterQuery = '') {
@@ -284,6 +261,7 @@ function selectDam(dam) {
   const previewSideMap = document.getElementById('previewSideMap');
   const previewName = document.getElementById('previewDamName');
   const previewMeta = document.getElementById('previewDamMeta');
+  document.getElementById('previewExercise').hidden = dam.id !== 'aji4';
   const rainBtn = document.getElementById('previewRainBtn');
   const startBtn = document.getElementById('previewStartBtn');
   const changeBtn = document.getElementById('previewChangeDamBtn');
@@ -311,9 +289,6 @@ function selectDam(dam) {
   if (deckDamTitle) deckDamTitle.innerText = `${dam.name} Spillway`;
   const inundationBtn = document.getElementById('showInundationBtn');
   if (inundationBtn) inundationBtn.hidden = !dam.inundationBounds;
-
-  const riverBasinSub = document.getElementById('riverBasinSub');
-  if (riverBasinSub) riverBasinSub.innerText = `${dam.river} Basin`;
 
   if (callbacks.onPreviewDam) {
     try {
@@ -696,15 +671,32 @@ function setupSimulationEventListeners() {
     btn.addEventListener('click', () => showSidePanel(btn.dataset.view));
   });
 
-  // Restart / Try Again button in GameOver Modal
   const restartBtn = document.getElementById('restartBtn');
-  if (restartBtn) {
-    restartBtn.addEventListener('click', () => {
-      const gameOverModal = document.getElementById('gameOverModal');
-      if (gameOverModal) gameOverModal.classList.add('hidden');
-      if (callbacks.onRestart) callbacks.onRestart();
-    });
-  }
+  const newRunBtn = document.getElementById('newRunBtn');
+  const result = document.getElementById('gameOverModal');
+  const actionStatus = document.getElementById('goActionStatus');
+  restartBtn.addEventListener('click', async () => {
+    restartBtn.disabled = true;
+    newRunBtn.disabled = true;
+    actionStatus.textContent = 'Starting replay…';
+    actionStatus.hidden = false;
+    try {
+      await callbacks.onRestart();
+      result.classList.add('hidden');
+      actionStatus.hidden = true;
+      document.getElementById('gateKnob').focus({ preventScroll: true });
+    } catch (error) {
+      actionStatus.textContent = `Replay could not start. ${error.message}`;
+    } finally {
+      restartBtn.disabled = false;
+      newRunBtn.disabled = false;
+      if (!result.classList.contains('hidden')) restartBtn.focus({ preventScroll: true });
+    }
+  });
+  newRunBtn.addEventListener('click', () => {
+    document.getElementById('trainingFlood').value = 'challenge';
+    showSelectionModal();
+  });
 }
 
 function showSidePanel(view) {
@@ -712,10 +704,8 @@ function showSidePanel(view) {
     const active = button.dataset.view === view;
     button.classList.toggle('active', active);
     button.setAttribute('aria-selected', String(active));
+    document.getElementById(button.getAttribute('aria-controls')).classList.toggle('collapsed', !active);
   }
-  for (const [panelId, panelView] of [
-    ['hydroMapCard', 'map'], ['settlementsCard', 'villages'], ['floodplainCard', 'floodplain'], ['impactCard', 'impact']
-  ]) document.getElementById(panelId)?.classList.toggle('collapsed', panelView !== view);
 }
 
 /**
@@ -836,17 +826,14 @@ export function updateGameHUD(metrics) {
   }
 
   // 5. Downstream Village Table & Evacuation Status
+  document.getElementById('legacySettlements').hidden = Boolean(metrics.serverState);
   const villageList = document.getElementById('villageStatusList');
   const evacBanner = document.getElementById('evacBanner');
-  const populationSourceNote = document.getElementById('populationSourceNote');
-  if (populationSourceNote) {
-    populationSourceNote.hidden = !metrics.villages?.some(v => v.populationIsEstimate);
-  }
 
   const hasFlooding = metrics.villages && metrics.villages.some(v => v.status === 'FLOODED');
   const hasWarning = metrics.villages && metrics.villages.some(v => v.status === 'WARNING');
 
-  if (evacBanner) {
+  if (evacBanner && !metrics.serverState) {
     if (hasFlooding) {
       evacBanner.className = 'evac-banner alert-active';
       evacBanner.innerHTML = `<span>🚨 EMERGENCY: Flood Inundation Detected</span><span>Evacuations Active</span>`;
@@ -859,7 +846,7 @@ export function updateGameHUD(metrics) {
     }
   }
 
-  if (villageList && metrics.villages) {
+  if (villageList && !metrics.serverState && metrics.villages) {
     const existingRows = new Map([...villageList.children].map(row => [row.dataset.villageId, row]));
     metrics.villages.forEach((v, index) => {
       let depthBadgeHtml = '';
@@ -872,10 +859,10 @@ export function updateGameHUD(metrics) {
           depthBadgeHtml = `<span style="color: #f87171; font-weight:700;">🚨 ${v.floodDepth}m (Critical)</span>`;
         }
       } else {
-        depthBadgeHtml = `<span style="color: #6ee7b7;">${metrics.serverState ? (v.unknownPopulation ? 'Coverage incomplete' : 'No exposure ≥ 0.1 m') : `Safe (${v.distanceKm}km)`}</span>`;
+        depthBadgeHtml = `<span style="color: #6ee7b7;">Safe (${v.distanceKm}km)</span>`;
       }
 
-      const evacRouteText = metrics.serverState ? '<span style="font-size:10px;">Evacuation not modelled</span>' : v.status === 'FLOODED'
+      const evacRouteText = v.status === 'FLOODED'
         ? `<span style="color: #fca5a5; font-size: 10px;">🏃 Evacuating to High Shelter</span>`
         : v.status === 'WARNING'
         ? `<span style="color: #fde047; font-size: 10px;">⚠️ Route on Alert</span>`
@@ -898,7 +885,7 @@ export function updateGameHUD(metrics) {
           </span>
           <span style="text-align: right;">
             <span class="v-depth" style="display: block;">${depthBadgeHtml}</span>
-            <span class="v-kills" style="display: block;">${metrics.serverState ? 'Fatalities' : 'Game est.'}: ${v.casualties === null ? 'Not modelled' : v.casualties.toLocaleString()}</span>
+            <span class="v-kills" style="display: block;">Game est.: ${v.casualties === null ? 'Not modelled' : v.casualties.toLocaleString()}</span>
           </span>
       `;
       // Preserve the button during live updates so pointer clicks and keyboard
@@ -911,9 +898,6 @@ export function updateGameHUD(metrics) {
   }
 
   // 6. Game Over Modal Trigger
-  if (metrics.serverState && evacBanner) {
-    evacBanner.textContent = 'Roads mapped · shelters and evacuation not yet verified';
-  }
   if (metrics.serverState) {
     const button = document.getElementById('executeBtn');
     if (button) {
@@ -928,11 +912,15 @@ export function updateGameHUD(metrics) {
 }
 
 function showGameOverModal(metrics) {
-  if (renderTrainingDebrief(metrics)) return;
   const modal = document.getElementById('gameOverModal');
   if (!modal || !modal.classList.contains('hidden')) return;
 
+  document.getElementById('goActionStatus').hidden = true;
   modal.classList.remove('hidden');
+  const restart = document.getElementById('restartBtn');
+  restart.focus({ preventScroll: true });
+  if (renderTrainingDebrief(metrics)) return;
+  restart.textContent = 'Restart';
 
   const titleEl = document.getElementById('goTitle');
   const subtitleEl = document.getElementById('goSubtitle');
