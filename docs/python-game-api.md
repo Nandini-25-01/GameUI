@@ -12,7 +12,8 @@ npm ci
 .venv-game/bin/python scripts/dev_game.py
 ```
 
-Open http://localhost:5173/ and choose Aji 4 → Start run. The Python API runs
+Wait for `Game ready`, then open http://127.0.0.1:5173/ and choose Aji 4 → Start run.
+The command stays running until you press Ctrl+C. The Python API runs
 at http://127.0.0.1:8000 with interactive docs at http://127.0.0.1:8000/docs.
 Alternatively start `python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000`
 and `npm run dev` in separate terminals. The prepared environment used during

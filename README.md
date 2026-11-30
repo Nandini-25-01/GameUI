@@ -2,10 +2,18 @@
 
 Dam-operation game built with Vite and Cesium.
 
+## Run locally
+
 ```sh
 npm ci
-npm run dev
+python3 -m venv .venv-game
+.venv-game/bin/pip install -r backend/requirements.txt
+.venv-game/bin/python scripts/dev_game.py
 ```
+
+Keep the terminal open until it prints `Game ready`, then open
+http://127.0.0.1:5173/. Press Ctrl+C to stop both servers. On the first start,
+Vite may take longer while preparing Cesium.
 
 Build with `npm run build`. Check population integration with
 `node --test tests/population.test.js`.
