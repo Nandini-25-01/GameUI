@@ -454,7 +454,7 @@ async function loadPreviewInflowProjection(version) {
   }
 }
 
-async function startDamRun(dam) {
+async function startDamRun(dam, replay = null) {
   floodplainAutoOpened = false;
   if (dam.id === 'aji4') {
     clearFloodplainView();
@@ -464,7 +464,8 @@ async function startDamRun(dam) {
   simulation = null;
   if (dam.id === 'aji4') {
     await initTrainingStory();
-    simulation = await ServerSimulation.create(dam, trainingFlood());
+    simulation = await ServerSimulation.create(dam, replay ? replay.flood : trainingFlood(), replay?.seed ?? null);
+    document.getElementById('trainingFlood').value = simulation.state.exerciseMode === 'challenge' ? 'challenge' : simulation.state.flood;
     document.getElementById('gameOverModal').classList.add('hidden');
   } else simulation = new DamSimulation();
   setPreviewRainPlacement(false);
@@ -475,7 +476,7 @@ async function startDamRun(dam) {
   if (!simulation.serverMode) simulation.reset(dam);
   resetImpactVisuals();
   updateGameHUD(simulation.getMetrics());
-  document.getElementById('tabShowMap')?.click();
+  document.getElementById(simulation.serverMode ? 'tabShowImpact' : 'tabShowMap')?.click();
 
   if (viewer) {
     try {
@@ -573,6 +574,20 @@ async function bootstrap() {
   document.getElementById('trainingReconnect').addEventListener('click', async () => {
     try { await simulation?.reconnect?.(); } catch (error) { showToast(error.message); }
   });
+  document.getElementById('trainingReplay').addEventListener('click', async event => {
+    if (!simulation?.state) return;
+    const previous = simulation.state;
+    event.target.disabled = true;
+    try {
+      await startDamRun(currentDam, {seed: previous.seed, flood: previous.exerciseMode === 'challenge' ? null : previous.flood});
+    } catch (error) { showToast(`Backend unavailable: ${error.message}`); }
+    finally { event.target.disabled = false; }
+  });
+  document.getElementById('trainingNextRound').addEventListener('click', async event => {
+    event.target.disabled = true;
+    try { await startDamRun(currentDam); } catch (error) { showToast(`Backend unavailable: ${error.message}`); }
+    finally { event.target.disabled = false; }
+  });
   // 7. Initialize UI with Game event hooks
   initUI({
     onPreviewDam: prepareDamPreview,
@@ -657,7 +672,9 @@ async function bootstrap() {
 
     onRestart: async () => {
       if (currentDam?.id === 'aji4') {
-        try { await startDamRun(currentDam); } catch (error) { showToast(`Backend unavailable: ${error.message}`); }
+        const previous = simulation?.state;
+        const replay = previous ? {seed: previous.seed, flood: previous.exerciseMode === 'challenge' ? null : previous.flood} : null;
+        try { await startDamRun(currentDam, replay); } catch (error) { showToast(`Backend unavailable: ${error.message}`); }
         return;
       }
       if (simulation) simulation.reset(currentDam);

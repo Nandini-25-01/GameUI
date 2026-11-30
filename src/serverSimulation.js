@@ -17,8 +17,8 @@ export async function gameRequest(path, body) {
 
 /** Aji 4 state is owned by Python; RAF only schedules serialized requests. */
 export class ServerSimulation extends DamSimulation {
-  static async create(dam, flood) {
-    const result = await gameRequest('/runs', { flood, gateGroups: 3 });
+  static async create(dam, flood = null, seed = null) {
+    const result = await gameRequest('/runs', { flood, seed, gateGroups: 3 });
     const instance = new ServerSimulation(dam);
     instance.runId = result.runId;
     instance.forecast = result.forecast;

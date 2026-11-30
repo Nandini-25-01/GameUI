@@ -2138,6 +2138,20 @@
     .training-story select option { background: #111827; color: var(--text-main); }
     .training-story button { cursor: pointer; }
     .training-story button:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--primary); }
+    .training-actions { display: flex; gap: 8px; }
+    .training-actions > button { flex: 1; min-width: 0; }
+    .training-story button:disabled { opacity: .5; cursor: default; }
+    .training-review { text-align: left; color: var(--text-main); font-size: 11px; line-height: 1.5; }
+    .training-review .hydro-section-heading { margin-top: 12px; }
+    .training-table-wrap { overflow-x: auto; border: 1px solid var(--panel-border); border-radius: 8px; }
+    .training-review table { width: 100%; border-collapse: collapse; font: inherit; }
+    .training-review th, .training-review td { padding: 7px; text-align: right; border-bottom: 1px solid var(--panel-border); }
+    .training-review th { font-weight: 500; color: var(--text-muted); }
+    .training-review th:first-child, .training-review td:first-child { text-align: left; }
+    .training-review tr[data-selected="true"] { background: rgba(56, 189, 248, .1); }
+    .training-review button { font: inherit; color: var(--primary); background: transparent; border: 1px solid var(--panel-border); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+    .gameover-card[data-training="true"] .go-score-val { color: var(--primary); }
+    .gameover-card[data-training="true"] .go-grade { font-size: 12px; font-weight: 500; }
     .training-story .training-clock { color: var(--text-muted); font-size: 10px; font-weight: 400; }
     .training-story [hidden] { display: none; }
     #exposureDetails summary { cursor: pointer; font-size: 11px; padding: 8px 0; color: #cbd5e1; }
@@ -2517,18 +2531,18 @@
           <h2>Settings</h2>
           <section id="trainingStory" hidden class="training-story" aria-label="Scenario settings">
             <p id="trainingClock" class="training-clock"></p>
-            <label>Training event <select id="trainingFlood"><option value="S303">Large monsoon flood</option></select></label>
-            <button id="trainingNewRun" type="button">Load event / Start again</button>
-            <p class="source-note">Each event is a saved flood: water enters the reservoir, rises to a peak, then falls.</p>
+            <label>Training event <select id="trainingFlood"><option value="challenge">Challenge · unseen event</option></select></label>
+            <div class="training-actions"><button id="trainingNewRun" type="button">New round</button><button id="trainingReplay" type="button">Replay round</button></div>
+            <p id="trainingRoundNote" class="source-note">The event is revealed after your decision.</p>
             <div class="hydro-observation-strip"><span>Your choice</span><b id="trainingGateChoice">Setting 3 of 3</b></div>
             <p id="trainingMessage"></p>
-            <div class="hydro-section-heading"><span>Inflow forecast</span><span>Water entering the reservoir</span></div>
+            <div class="hydro-section-heading"><span>Inflow outlook</span><span>Saved cases with similar starting inflows</span></div>
             <div class="training-forecast-kpis">
-              <div class="hydro-kpi"><span class="hydro-kpi-label">Estimated peak inflow</span><span class="hydro-kpi-value cyan" id="forecastPeakValue">—</span></div>
-              <div class="hydro-kpi"><span class="hydro-kpi-label">Time to peak from start</span><span class="hydro-kpi-value blue" id="forecastPeakTime">—</span></div>
+              <div class="hydro-kpi"><span class="hydro-kpi-label">Saved-case peak range</span><span class="hydro-kpi-value cyan" id="forecastPeakValue">—</span></div>
+              <div class="hydro-kpi"><span class="hydro-kpi-label">Peak timing from start</span><span class="hydro-kpi-value blue" id="forecastPeakTime">—</span></div>
             </div>
             <canvas id="trainingForecastChart" width="440" height="160" style="width:100%;height:auto" role="img" aria-label="Prototype inflow forecast"></canvas>
-            <p class="source-note">Experimental forecast issued at the start of the event.</p>
+            <p id="trainingOutlookNote" class="source-note">Saved-case range, not a confidence interval.</p>
             <div class="source-note" aria-label="Gate settings explained">
               <div class="hydro-section-heading"><span>Gate settings</span></div>
               <p>Setting 1: one model gate group open.<br>Setting 2: two model gate groups open.<br>Setting 3: all three model gate groups open.</p>
@@ -2607,7 +2621,9 @@
         <div class="go-grade" id="goGrade" style="margin-top: 8px;">Operator Rating: S</div>
       </div>
 
+      <section id="trainingDecisionReview" class="training-review" aria-label="Decision review" hidden></section>
       <button class="select-btn btn-primary" id="restartBtn">🔄 Try Again / Replay Storm</button>
+      <button class="select-btn" id="trainingNextRound" type="button" hidden>New challenge</button>
     </div>
   </div>
 

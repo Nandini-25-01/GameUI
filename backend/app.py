@@ -6,8 +6,9 @@ from typing import Annotated
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from .engine import (MANIFEST, SCENARIOS, START, END, hydrograph, initial_state,
-                     next_state, snapshot, forecast, run_forecast, exposure, frame_at)
+from .engine import (MANIFEST, SCENARIOS, START, END,
+                     next_state, snapshot, forecast, exposure, frame_at,
+                     initial_exercise, exercise_outlook, decision_table)
 
 app = FastAPI(title='Aji 4 training game', version='1.0.0')
 runs = {}
@@ -17,7 +18,8 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
 
 class CreateRun(StrictModel):
-    flood: str = 'S303'
+    flood: str | None = None
+    seed: Annotated[int, Field(strict=True, ge=0, le=4294967295)] | None = None
     gateGroups: Annotated[int, Field(strict=True, ge=1, le=3)] = 3
 
 class Action(StrictModel):
@@ -78,7 +80,7 @@ def inundation(request: FloodRequest):
 
 @app.post('/api/v1/runs')
 def create(request: CreateRun):
-    state = bad_request(initial_state, request.flood, request.gateGroups)
+    state = bad_request(initial_exercise, request.flood, request.gateGroups, request.seed)
     with lock:
         now = time.monotonic()
         for key in list(runs):
@@ -90,7 +92,17 @@ def create(request: CreateRun):
         view = snapshot(state)
         state['peakExposedPopulation'] = view['peakExposedPopulation']
         runs[run_id] = {'state': state, 'touched': now}
-    return {'runId': run_id, 'state': view, 'forecast': run_forecast(request.flood, START)}
+    outlook = exercise_outlook(state['flood'])
+    # The UI needs the range, not the names of the cases behind a blind exercise.
+    public_outlook = {k: v for k, v in outlook.items() if k not in ('caseIds', 'prefixRmseM3s')}
+    return {'runId': run_id, 'state': view, 'forecast': public_outlook}
+
+@app.get('/api/v1/training/decision-table')
+def training_decision_table():
+    events = sorted({s['flood'] for s in SCENARIOS.values()})
+    return {'thresholdM': .1, 'startHour': START, 'endHour': END,
+        'rows': [row for event in events for row in decision_table(event)],
+        'limitations': 'Saved hydraulic runs and covered population only. Initial flooding is included. No probabilities, reservoir safety rating, evacuation or fatalities.'}
 
 @app.get('/api/v1/runs/{run_id}')
 def get_run(run_id: str):

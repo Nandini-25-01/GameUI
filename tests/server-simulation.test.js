@@ -6,6 +6,17 @@ const dam = DAMS_DATA.find(d => d.id === 'aji4');
 const state = version => ({ version, phase: 'OBSERVATION', paused: false });
 const response = value => ({ ok: true, json: async () => value });
 
+test('challenge creation and replay send the seed without choosing a known event', async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async (url, options) => {
+    assert.deepEqual(JSON.parse(options.body), {flood:null, seed:42, gateGroups:3});
+    return response({runId:'round',state:{...state(0),gateGroups:3,seed:42},forecast:{kind:'library_outlook'}});
+  };
+  const run = await ServerSimulation.create(dam, null, 42);
+  assert.equal(run.state.seed, 42);
+  assert.equal(run.forecast.kind, 'library_outlook');
+});
+
 test('a potentially committed network failure stops automatic retries until state reconciliation', async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
   let calls = 0;

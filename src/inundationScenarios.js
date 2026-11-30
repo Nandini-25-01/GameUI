@@ -1,6 +1,7 @@
 import * as Cesium from 'cesium';
 import { interpolatedDepthCm, planInundationEstimate } from './inundationSelection.js';
 import { setFloodplainFrame } from './floodplainMap.js';
+import { visibleHydrographRows, hydraulicReferenceLabel } from './trainingPresentation.js';
 
 const API = '/api/aji4/';
 const CACHE_LIMIT = 8;
@@ -178,7 +179,7 @@ function drawHydrograph(state) {
 
   const minHour = state.manifest.recommended_start_hour;
   const maxHour = state.manifest.last_hour;
-  const validRows = rows.filter(row => row.hour >= minHour);
+  const validRows = visibleHydrographRows(rows, state.metrics?.serverState).filter(row => row.hour >= minHour);
   if (!validRows.length) return;
 
   // Find genuine peaks within the active simulation time range (ignoring hour 0.0 transient priming spikes)
@@ -202,7 +203,8 @@ function drawHydrograph(state) {
   const peakReleaseVal = Math.round(peakRelease.dam_release_m3s);
 
   // Header Legend Pill: Release
-  const releasePillText = `Release Peak: ${peakReleaseVal.toLocaleString()} m³/s (${peakRelease.hour.toFixed(0)}h)`;
+  const observedOnly = state.metrics?.serverState && state.metrics.serverState.phase !== 'DEBRIEF';
+  const releasePillText = `${observedOnly ? 'Release high so far' : 'Release Peak'}: ${peakReleaseVal.toLocaleString()} m³/s (${peakRelease.hour.toFixed(0)}h)`;
   ctx.font = 'bold 11px Inter, system-ui, sans-serif';
   const relPillW = ctx.measureText(releasePillText).width + 24;
   const relPillX = right - relPillW;
@@ -219,7 +221,7 @@ function drawHydrograph(state) {
   ctx.fillText(releasePillText, relPillX + 18, 30);
 
   // Header Legend Pill: Inflow
-  const inflowPillText = `Inflow Peak: ${peakInflowVal.toLocaleString()} m³/s (${peakInflow.hour.toFixed(0)}h)`;
+  const inflowPillText = `${observedOnly ? 'Inflow high so far' : 'Inflow Peak'}: ${peakInflowVal.toLocaleString()} m³/s (${peakInflow.hour.toFixed(0)}h)`;
   const inPillW = ctx.measureText(inflowPillText).width + 24;
   const inPillX = relPillX - inPillW - 10;
   ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
@@ -622,7 +624,7 @@ function showImage(state, image, depthMap) {
     if (state.waterSupported && state.entity) state.entity.show = false;
   } else showRaster(state);
   setFloodplainFrame(image, state.manifest.rectangle_degrees);
-  if (state.metrics?.serverState) el('floodplainStatus').textContent = `Supplied HEC-RAS scenario ${state.metrics.serverState.scenarioId} · model hour ${(state.frame * .5).toFixed(1)}`;
+  if (state.metrics?.serverState) el('floodplainStatus').textContent = hydraulicReferenceLabel(state.metrics.serverState);
   state.viewer.scene.requestRender();
 }
 

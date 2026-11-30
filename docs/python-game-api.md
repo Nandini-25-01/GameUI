@@ -16,7 +16,7 @@ Open http://localhost:5173/ and choose Aji 4 → Start run. The Python API runs
 at http://127.0.0.1:8000 with interactive docs at http://127.0.0.1:8000/docs.
 Alternatively start `python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000`
 and `npm run dev` in separate terminals. The prepared environment used during
-implementation is `/tmp/aji4-population-env`, which is temporary.
+implementation is `/tmp/aji4-training-env`, which is temporary.
 
 Use a **single Uvicorn worker**: runs are held in memory, capped at 100, with
 inactive runs removed on creation after two hours. Restarting the API loses runs;
@@ -29,11 +29,11 @@ hydraulic assets at `/api/aji4/`; these are not a live hydraulic solver.
 
 ## Gameplay / storyline
 
-1. Briefing: select a flood event and start it. The playable initial hour is 10,
+1. Briefing: start an unseen challenge or select a named practice event. The playable initial hour is 10,
    following the package recommendation to omit the startup burst. Residual
    startup water is still present and may already expose population.
 2. Observe: the model stays at hour 10 for a 60-second decision window. Inspect
-   the prototype forecast in Settings and turn the knob on the left. The dial
+   the saved-case inflow outlook in Settings and turn the knob on the left. The dial
    snaps to Setting 1, 2 or 3 (keyboard arrows/Home/End also work). These select
    the supplied one-, two-, or three-group model runs, not physical opening
    percentages of Aji IV's 57 gates. The exact physical group mapping still
@@ -44,14 +44,17 @@ hydraulic assets at `/api/aji4/`; these are not a live hydraulic solver.
 4. Consequences: hours 10–90 play in 30 seconds, from a single Python clock.
    Pause freezes it. The map, release, inflow and exposure use the same 30-minute
    reference frame; no temporal interpolation is claimed.
-5. Debrief: compare peak simultaneous exposure under all three fixed-group runs
-   for the same event. This is not a recommended operating choice or a combined
-   reservoir-safety/evacuation score.
+5. Debrief: one estimated peak-exposure total and a village table at the same
+   model time. Detailed comparisons stay in the API rather than the final window.
+   Replay repeats the exercise; New challenge draws a new seed. This is not a
+   casualty count or a combined reservoir-safety/evacuation score.
 
-Settings uses plain event names; the source IDs and gate-group explanation are
-shown as a permanent **Gate settings** note. Village impacts appear after the
+Challenge identities stay hidden in the interface until review; practice events
+remain named. The gate-group explanation is a permanent **Gate settings** note.
+Actual hydraulic charts reveal only the observations reached in the run.
+Village impacts appear after the
 decision as neutral telemetry cards. They count estimated residents in flooded
-cells, not deaths. The initial inflow forecast is operator information; the
+cells, not deaths. The inflow outlook is operator information; the
 reference HEC-RAS scenario still determines the result.
 
 Aji 4 bypasses the old JavaScript flood/death/reservoir equations. Generated
@@ -67,7 +70,8 @@ Other dam scenarios retain the legacy game engine.
 | GET `/api/v1/scenarios` | Ten flood families and supported gate groups |
 | POST `/api/v1/hydrograph/predict` | Prefix-conditioned prototype inflow forecast |
 | POST `/api/v1/inundation/evaluate` | Exact reference frame, depth asset and population exposure |
-| POST `/api/v1/runs` | Create a run and initial forecast |
+| POST `/api/v1/runs` | Create a seeded challenge or named practice run and saved-case outlook |
+| GET `/api/v1/training/decision-table` | All 30 event/setting comparisons and village details |
 | GET `/api/v1/runs/{id}` | Reconcile server state after a connection error |
 | POST `/api/v1/runs/{id}/step` | Advance state with version checking |
 
@@ -83,7 +87,8 @@ Inundation request:
 {"scenarioId":"S303_2gates","hour":60}
 ```
 
-Create request: `{"flood":"S303","gateGroups":3}`. Step request:
+Challenge request: `{"seed":42,"gateGroups":3}`; omit seed to generate one.
+Practice request: `{"flood":"S303","seed":42,"gateGroups":3}`. Step request:
 
 ```json
 {"expectedVersion":0,"dtSeconds":0,"action":{"gateGroups":2,"execute":true}}
@@ -107,13 +112,21 @@ hydrograph using only the supplied observation prefix. It averages the three
 best prefix fits with inverse-error weights. This is template regression, not a
 trained rainfall–runoff neural network or a real weather forecast.
 
-There are 10 independent flood families, not 30 independent inflows. During a
-game the entire selected flood family, including its alternate gate runs, is
-excluded from forecasting. The supplied reference hydrograph drives the actual
-outcome; the forecast is displayed as operator information. At hour 10 several
-prefixes are flat and cannot uniquely identify the future. The initial forecast
-is deliberately fixed at decision time, not silently replaced with the known
-future. The forecast API can accept later observed prefixes independently.
+There are 10 flood families, not 30 independent inflows. The original
+`run_forecast` evaluation holds the entire selected family out. The standalone
+forecast API accepts observed prefixes independently.
+
+Training rounds now use `saved-prefix-analogues-v1`: rank unscaled library
+prefixes through decision hour 10, retain the three closest and every cutoff
+tie, and display their future range and pointwise median. The chosen event can
+be among these cases; this is not held-out prediction or a calibrated confidence
+interval. Each hydraulic case keeps its own starting conditions. The selection
+is frozen before play and the same cases are used for every gate setting in the
+stress test. See [training-game-logic.md](training-game-logic.md) for the full
+selection, reproducibility, metrics, limitations and research references.
+
+The supplied reference hydrograph drives the actual outcome. No forecast curve
+is converted into a new flood map or substituted for the true future.
 
 `docs/forecast-evaluation.json` records leave-one-family-out tests at hours
 10, 30 and 45, including peak flow/timing error and a persistence baseline.
@@ -125,8 +138,10 @@ Mean absolute errors across the ten held-out events (m³/s):
 | 30 | 3643 | 3645 | 7/10 |
 | 45 | 4781 | 3668 | 5/10 |
 
-The prototype does **not** consistently outperform persistence. Do not present it
-as validated. More independent paired rainfall/inflow events are needed for a
+The original prototype does **not** consistently outperform persistence. These
+scores do not evaluate the saved-case training outlook. Do not present either
+as a validated operational forecast. More independent paired rainfall/inflow
+events are needed for a
 general rainfall-driven forecast. No rainfall location or daily-total conversion
 is used to generate the reference inflow. Existing rain visuals are scenario
 context only.

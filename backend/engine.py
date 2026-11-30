@@ -2,6 +2,8 @@
 import csv
 import json
 import math
+import hashlib
+import secrets
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -137,10 +139,120 @@ def exposure_curve(scenario_id):
     return (data[:, indices] >= 10) @ weights
 
 
+@lru_cache(maxsize=30)
 def comparison(scenario_id):
-    total = exposure_curve(scenario_id)[int(START * 2):]
-    return {'scenarioId': scenario_id, 'gateGroups': SCENARIOS[scenario_id]['gates_open'],
-        'peakExposedPopulation': float(total.max()), 'metric': 'peak simultaneous exposure >= 0.1 m in covered population cells'}
+    """A decision-table row. Outside-mesh residents remain unknown, never safe."""
+    start = frame_at(START)
+    cells = [p for p in population_mapping() if p['meshCell'] >= 0]
+    weights = np.array([p['population'] for p in cells])
+    data = depths(scenario_id)[start:, [p['meshCell'] for p in cells]]
+    wet = data >= 10
+    total = wet @ weights
+    peak_index = int(total.argmax())
+    villages = []
+    for village in VILLAGES:
+        mask = np.array([p['villageId'] == village['id'] for p in cells])
+        village_wet = wet[:, mask]
+        series = village_wet @ weights[mask]
+        arrivals = np.flatnonzero(village_wet.any(axis=1))
+        villages.append({'id': village['id'], 'name': village['name'],
+            'peakExposedPopulation': float(series.max()),
+            'exposedAtPeakPopulation': float(series[peak_index]),
+            'everExposedPopulation': float(weights[mask][village_wet.any(axis=0)].sum()),
+            'firstExposureHour': float(START + arrivals[0] * MANIFEST['time_step_hours']) if len(arrivals) else None,
+            'maxDepthAtPopulationCellsM': float(data[:, mask].max()) / 100 if mask.any() else None,
+            'unknownPopulation': math.fsum(p['population'] for p in population_mapping()
+                if p['villageId'] == village['id'] and p['meshCell'] < 0)})
+    return {'scenarioId': scenario_id, 'flood': SCENARIOS[scenario_id]['flood'],
+        'gateGroups': SCENARIOS[scenario_id]['gates_open'],
+        'peakReleaseM3s': max(r['dam_release_m3s'] for r in hydrograph(scenario_id)[start:]),
+        'initialExposedPopulation': float(total[0]), 'peakExposedPopulation': float(total.max()),
+        'peakExposureHour': float(START + peak_index * MANIFEST['time_step_hours']),
+        'everExposedPopulation': float(weights[wet.any(axis=0)].sum()),
+        # Hold each sample to the next frame. The final sample has no duration.
+        'exposurePersonHours': float(total[:-1].sum() * MANIFEST['time_step_hours']),
+        'unknownPopulation': math.fsum(p['population'] for p in population_mapping() if p['meshCell'] < 0),
+        'villages': villages, 'thresholdM': .1,
+        'metric': 'peak simultaneous exposure >= 0.1 m in covered population cells'}
+
+
+def exercise_event(seed):
+    """Stable replay mapping, independent of gate choice and Python random versions."""
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed <= 4294967295:
+        raise ValueError('Seed must be an integer between 0 and 4294967295')
+    events = sorted({s['flood'] for s in SCENARIOS.values()})
+    digest = hashlib.sha256(f'aji4-challenge-v1:{seed}'.encode()).digest()
+    return events[int.from_bytes(digest[:8], 'big') % len(events)]
+
+
+def initial_exercise(flood=None, groups=3, seed=None):
+    seed = secrets.randbits(32) if seed is None else seed
+    selected = exercise_event(seed)
+    state = initial_state(selected if flood is None else flood, groups)
+    state.update(seed=seed, exerciseMode='challenge' if flood is None else 'practice',
+                 exerciseVersion='aji4-challenge-v1')
+    return state
+
+
+@lru_cache(maxsize=10)
+def exercise_outlook(flood):
+    """Select unscaled analogues using only observations through the decision hour.
+
+    Retain all ties at the third-closest prefix. These are saved-case stress tests,
+    not probability samples. Each case retains its own hydraulic initial conditions.
+    """
+    observed_rows = [r for r in hydrograph(scenario_for(flood, 3)['id']) if r['hour'] <= START]
+    hours = np.array([r['hour'] for r in observed_rows])
+    observed = np.array([r['reservoir_inflow_m3s'] for r in observed_rows])
+    candidates = []
+    for event in sorted({s['flood'] for s in SCENARIOS.values()}):
+        rows = hydrograph(scenario_for(event, 3)['id'])
+        prefix = np.interp(hours, [r['hour'] for r in rows], [r['reservoir_inflow_m3s'] for r in rows])
+        candidates.append((float(np.sqrt(np.mean((prefix - observed) ** 2))), event, rows))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    cutoff = candidates[min(2, len(candidates) - 1)][0]
+    selected = [c for c in candidates if c[0] <= cutoff + 1e-6]
+    future = [[r for r in rows if r['hour'] > START] for _, _, rows in selected]
+    values = np.array([[r['reservoir_inflow_m3s'] for r in rows] for rows in future])
+    median = np.median(values, axis=0)
+    points = [{'hour': r['hour'], 'inflowM3s': float(median[i]),
+               'minM3s': float(values[:, i].min()), 'maxM3s': float(values[:, i].max())}
+              for i, r in enumerate(future[0])]
+    peaks = [max(rows, key=lambda r: r['reservoir_inflow_m3s']) for rows in future]
+    peak = max(points, key=lambda p: p['inflowM3s'])
+    return {'model': 'saved-prefix-analogues-v1', 'kind': 'library_outlook', 'asOfHour': START,
+        'points': points, 'peakM3s': peak['inflowM3s'], 'peakHour': peak['hour'],
+        'hoursToPeak': peak['hour'] - START, 'caseCount': len(selected),
+        'peakRangeM3s': [min(r['reservoir_inflow_m3s'] for r in peaks), max(r['reservoir_inflow_m3s'] for r in peaks)],
+        'hoursToPeakRange': [min(r['hour'] for r in peaks) - START, max(r['hour'] for r in peaks) - START],
+        'observations': [{'hour': r['hour'], 'inflowM3s': r['reservoir_inflow_m3s']} for r in observed_rows],
+        'caseIds': [event for _, event, _ in selected],
+        'prefixRmseM3s': [error for error, _, _ in selected],
+        'selection': 'Three closest unscaled inflow prefixes through hour 10, including all cutoff ties',
+        'limitations': 'Saved-case range, not a confidence interval or event probabilities. Cases retain their own initial conditions. No scaled inflows or new hydraulic results.'}
+
+
+@lru_cache(maxsize=10)
+def decision_table(flood):
+    return [comparison(scenario_for(flood, groups)['id']) for groups in (1, 2, 3)]
+
+
+@lru_cache(maxsize=10)
+def library_review(flood):
+    """Unweighted exposure stress test selected before any future observations."""
+    outlook = exercise_outlook(flood)
+    cases = [{'flood': event, 'settings': decision_table(event)} for event in outlook['caseIds']]
+    settings = []
+    for groups in (1, 2, 3):
+        peaks = [case['settings'][groups - 1]['peakExposedPopulation'] for case in cases]
+        excess = [peak - min(s['peakExposedPopulation'] for s in case['settings'])
+                  for peak, case in zip(peaks, cases)]
+        settings.append({'gateGroups': groups, 'minPeakExposedPopulation': min(peaks),
+            'maxPeakExposedPopulation': max(peaks), 'maxExcessExposedPopulation': max(excess),
+            'lowestExposureCaseCount': sum(math.isclose(e, 0, abs_tol=1e-6) for e in excess)})
+    return {'caseCount': len(cases), 'settings': settings, 'cases': cases,
+        'selection': outlook['selection'], 'probabilities': None, 'overallSafetyRating': None,
+        'limitations': 'Library stress test only; counts are not probabilities. Downstream exposure does not assess reservoir safety, evacuation or fatalities.'}
 
 
 def initial_state(flood, groups=3):
@@ -201,5 +313,6 @@ def snapshot(state):
               'Follow the release and population exposed to at least 0.1 m of water. One full scenario plays over 30 seconds. Gate groups are fixed for this supplied run.' if state['phase'] == 'RESOLUTION' else
               'Compare peak simultaneous exposure for the same flood under each gate setting. This is exposure, not fatalities. Evacuation, reservoir safety and loss of life are not modelled here.'}}
     if state['phase'] == 'DEBRIEF':
-        result['comparison'] = [comparison(scenario_for(state['flood'], g)['id']) for g in (1, 2, 3)]
+        result['comparison'] = decision_table(state['flood'])
+        result['decisionReview'] = library_review(state['flood'])
     return result

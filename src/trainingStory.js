@@ -1,4 +1,5 @@
 import { gameRequest } from './serverSimulation.js';
+import { peakExposureSummary } from './trainingPresentation.js';
 let catalogue = null;
 const eventNames = {
   S053: 'Small monsoon flood', S156: 'Moderate monsoon flood', S303: 'Large monsoon flood',
@@ -9,15 +10,18 @@ export async function initTrainingStory() {
   const select = document.getElementById('trainingFlood');
   if (catalogue) return;
   catalogue = await gameRequest('/scenarios');
-  select.replaceChildren(...catalogue.events.map(event => {
+  const challenge = new Option('Challenge · unseen event', 'challenge', true, true);
+  select.replaceChildren(challenge, ...catalogue.events.map(event => {
     const option = document.createElement('option');
-    option.value = event.id; option.textContent = eventNames[event.id] || event.description;
+    option.value = event.id; option.textContent = `${eventNames[event.id] || event.description} · practice`;
     option.title = `${event.id} · ${event.description}`;
-    option.selected = event.id === 'S303';
     return option;
   }));
 }
-export function trainingFlood() { return document.getElementById('trainingFlood').value || 'S303'; }
+export function trainingFlood() {
+  const value = document.getElementById('trainingFlood').value;
+  return !value || value === 'challenge' ? null : value;
+}
 export function updateTrainingStory(metrics) {
   const s = metrics.serverState;
   document.getElementById('trainingStory').hidden = !s;
@@ -61,17 +65,26 @@ export function updateTrainingStory(metrics) {
     knob.setAttribute('aria-valuetext', s ? `Setting ${metrics.selectedGateGroups} of 3${locked ? ', locked' : ''}` : `${Math.round(metrics.gatePercent)} percent`);
   }
   if (!s) return;
+  if (s.phase === 'OBSERVATION') reviewKey = null;
   document.getElementById('trainingMessage').textContent = s.phase === 'OBSERVATION'
     ? (metrics.knobLocked ? 'Applying your decision…' : 'Read the inflow graph, turn the knob on the left, then execute.')
     : s.phase === 'RESOLUTION' ? 'Decision locked during playback.' : 'Scenario complete.';
   document.getElementById('trainingClock').textContent = `${s.phase === 'OBSERVATION' ? 'Choose your action' : s.phase === 'RESOLUTION' ? 'Playing the result' : 'Review your decision'} · Flood hour ${s.modelHour.toFixed(1)}`;
   const select = document.getElementById('trainingFlood'); select.disabled = s.phase !== 'OBSERVATION';
+  document.getElementById('trainingNewRun').textContent = select.value === 'challenge' ? 'New round' : 'Load practice event';
+  document.getElementById('trainingReplay').disabled = s.phase === 'RESOLUTION';
+  const round = s.exerciseMode === 'challenge' && s.phase !== 'DEBRIEF'
+    ? 'Unseen event · revealed in the review' : eventNames[s.flood] || s.flood;
+  document.getElementById('trainingRoundNote').textContent = `${round}. Replay code ${s.seed ?? '—'}.`;
   document.getElementById('trainingGateChoice').textContent = `Setting ${metrics.selectedGateGroups} of 3`;
   document.getElementById('trainingModelDetails').textContent = 'These are saved model configurations, not opening percentages. Your choice stays fixed during playback. The physical gates in each group still need confirmation.';
   const f = metrics.forecast;
   drawForecast(f);
-  document.getElementById('forecastPeakValue').textContent = f ? `~${Math.round(f.peakM3s).toLocaleString('en-IN')} m³/s` : '—';
-  document.getElementById('forecastPeakTime').textContent = f ? `~${f.hoursToPeak.toFixed(0)} hours` : '—';
+  document.getElementById('forecastPeakValue').textContent = f ? `${range(f.peakRangeM3s ?? [f.peakM3s, f.peakM3s])} m³/s` : '—';
+  document.getElementById('forecastPeakTime').textContent = f ? `${range(f.hoursToPeakRange ?? [f.hoursToPeak, f.hoursToPeak])} hours` : '—';
+  document.getElementById('trainingOutlookNote').textContent = f?.caseCount
+    ? `${f.caseCount} saved cases selected from inflows observed through hour ${f.asOfHour}. Shading: case range; line: pointwise middle. Neither is a probability forecast. Each case retains its own starting conditions.`
+    : 'Experimental outlook; not a confidence interval.';
   const error = document.getElementById('trainingError');
   error.textContent = metrics.serverError || '';
   error.hidden = !metrics.serverError;
@@ -106,16 +119,53 @@ export function renderExposure(metrics) {
   return true;
 }
 
+const number = value => Math.round(value).toLocaleString('en-IN');
+const range = values => values[0] === values[1] ? number(values[0]) : `${number(values[0])}–${number(values[1])}`;
+let reviewKey = null;
+
+function reviewTable(headers, rows) {
+  const wrap = document.createElement('div'); wrap.className = 'training-table-wrap';
+  const table = document.createElement('table');
+  const head = table.createTHead().insertRow();
+  for (const label of headers) { const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; head.append(th); }
+  const body = table.createTBody();
+  rows.forEach(values => {
+    const row = body.insertRow();
+    for (const value of values) { const td = row.insertCell(); td.textContent = value; }
+  });
+  wrap.append(table); return wrap;
+}
+
 export function renderTrainingDebrief(metrics) {
   const s = metrics.serverState;
-  if (!s) return false;
-  const modal = document.getElementById('gameOverModal'); modal.classList.remove('hidden');
-  document.getElementById('goTitle').textContent = 'Scenario complete — decision review';
-  document.getElementById('goSubtitle').textContent = 'Comparison uses the same flood event and covered population. Reservoir safety, evacuation and fatalities are not assessed.';
-  document.getElementById('goScoreLabel').textContent = 'Peak residents in flooded areas';
-  document.getElementById('goScore').textContent = Math.round(s.peakExposedPopulation).toLocaleString('en-IN');
+  const review = document.getElementById('trainingDecisionReview');
+  const next = document.getElementById('trainingNextRound');
+  const card = document.querySelector('.gameover-card');
+  const subtitle = document.getElementById('goSubtitle');
   const grade = document.getElementById('goGrade');
-  if (grade) grade.textContent = s.comparison.map(c => `Setting ${c.gateGroups}: ${Math.round(c.peakExposedPopulation).toLocaleString('en-IN')}`).join(' · ');
+  if (!s) {
+    review.hidden = true; next.hidden = true; card.dataset.training = 'false';
+    subtitle.hidden = false; grade.hidden = false;
+    return false;
+  }
+  card.dataset.training = 'true';
+  const modal = document.getElementById('gameOverModal'); modal.classList.remove('hidden');
+  document.getElementById('goTitle').textContent = 'Flood impact';
+  subtitle.hidden = true; grade.hidden = true;
+  document.getElementById('goScoreLabel').textContent = 'Estimated residents exposed at peak';
+  const summary = peakExposureSummary(s);
+  document.getElementById('goScore').textContent = summary ? number(summary.total) : '—';
+  document.getElementById('restartBtn').textContent = 'Replay this round';
+  next.hidden = false;
+  next.textContent = s.exerciseMode === 'challenge' ? 'New challenge' : 'New practice run';
+  review.hidden = false;
+  const key = `${s.seed}:${s.flood}:${s.gateGroups}`;
+  if (reviewKey === key) return true;
+  reviewKey = key;
+  review.replaceChildren();
+  review.append(reviewTable(['Village', 'Exposed', 'Outside model'],
+    (summary?.rows ?? s.villages).map(v => [v.name, summary ? number(v.exposed) : '—',
+      (summary ? v.outsideModel : v.unknownPopulation) === null ? '—' : number(summary ? v.outsideModel : v.unknownPopulation)])));
   return true;
 }
 
@@ -127,13 +177,22 @@ function drawForecast(forecast) {
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
   ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#0a202e'; ctx.fillRect(0, 0, w, h);
-  const max = Math.max(1, ...forecast.points.map(p => p.inflowM3s));
+  const max = Math.max(1, ...forecast.points.map(p => p.maxM3s ?? p.inflowM3s));
+  const x = p => 40 + (p.hour - 10) / 80 * (w - 55);
+  const y = flow => h - 25 - flow / max * (h - 45);
+  if (forecast.kind === 'library_outlook') {
+    ctx.fillStyle = 'rgba(125, 211, 252, .18)'; ctx.beginPath();
+    forecast.points.forEach((p, i) => { if (i) ctx.lineTo(x(p), y(p.maxM3s)); else ctx.moveTo(x(p), y(p.maxM3s)); });
+    [...forecast.points].reverse().forEach(p => ctx.lineTo(x(p), y(p.minM3s)));
+    ctx.closePath(); ctx.fill();
+  }
   ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 3; ctx.beginPath();
   forecast.points.forEach((p, i) => {
-    const x = 40 + (p.hour - 10) / 80 * (w - 55), y = h - 25 - p.inflowM3s / max * (h - 45);
-    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    if (i) ctx.lineTo(x(p), y(p.inflowM3s)); else ctx.moveTo(x(p), y(p.inflowM3s));
   }); ctx.stroke(); ctx.fillStyle = '#dbeafe'; ctx.font = '14px sans-serif';
   ctx.fillText('10 h', 8, h - 5); ctx.fillText('90 h', w - 40, h - 5);
   ctx.fillText(`${Math.round(max).toLocaleString()} m³/s`, 10, 16);
-  canvas.setAttribute('aria-label', `Prototype inflow forecast: peak ${Math.round(forecast.peakM3s)} cubic metres per second at hour ${forecast.peakHour}`);
+  canvas.setAttribute('aria-label', forecast.kind === 'library_outlook'
+    ? `Saved-case inflow range from ${forecast.caseCount} cases, with pointwise middle line. Not a confidence interval.`
+    : `Prototype inflow forecast: peak ${Math.round(forecast.peakM3s)} cubic metres per second at hour ${forecast.peakHour}`);
 }
