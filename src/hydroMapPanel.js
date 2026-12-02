@@ -8,6 +8,7 @@
  * selected storm cell used by the live simulation.
  * ----------------------------------------------------------------------------
  */
+import { zeroBasedTicks } from './chartAxes.js';
 
 // ── State ───────────────────────────────────────────────────────────────────
 let _canvas = null;
@@ -223,10 +224,6 @@ function _getPrecipitationWindow() {
     return _precipitationRecords.slice(startIndex, startIndex + 7);
   }
 
-  if (_selectedDate) {
-    return [{ date: _selectedDate, precipitation_mm: _dailyPrecipitationMm }];
-  }
-
   return [];
 }
 
@@ -255,17 +252,35 @@ function _renderPrecipitationTrend() {
   if (!records.length) {
     const empty = document.createElement('div');
     empty.className = 'hydro-panel-sub';
-    empty.style.gridColumn = '1 / -1';
-    empty.style.alignSelf = 'center';
-    empty.style.textAlign = 'center';
-    empty.textContent = 'Select a historical date to view the rainfall window';
+    empty.textContent = _selectedDate
+      ? `No rainfall record for ${_selectedDate}`
+      : 'Select a historical date to view the rainfall window';
     container.appendChild(empty);
     _setText('hydroTrendRange', 'Daily basin mean');
-    container.setAttribute('aria-label', 'No historical rainfall window selected');
+    container.setAttribute('aria-label', empty.textContent);
     return;
   }
 
-  const maximum = Math.max(1, ...records.map(record => record.precipitation_mm));
+  const ticks = zeroBasedTicks(Math.max(...records.map(record => record.precipitation_mm)), { intervals: 3 });
+  const maximum = ticks.at(-1);
+  const yLabel = document.createElement('div');
+  yLabel.className = 'hydro-trend-axis-label';
+  yLabel.textContent = 'Daily basin rainfall (mm)';
+  const plot = document.createElement('div');
+  plot.className = 'hydro-trend-plot';
+  plot.style.gridTemplateColumns = `repeat(${records.length}, minmax(0, 1fr))`;
+  const grid = document.createElement('div');
+  grid.className = 'hydro-trend-grid';
+  for (const tick of ticks) {
+    const line = document.createElement('div');
+    line.className = 'hydro-trend-tick';
+    line.style.bottom = `${tick / maximum * 100}%`;
+    const label = document.createElement('span');
+    label.textContent = _formatNumber(tick, 3);
+    line.append(label);
+    grid.append(line);
+  }
+  plot.append(grid);
   const spokenValues = [];
 
   records.forEach(record => {
@@ -279,23 +294,32 @@ function _renderPrecipitationTrend() {
 
     const column = document.createElement('span');
     column.className = 'hydro-trend-column';
-    column.style.height = `${Math.max(3, (record.precipitation_mm / maximum) * 35)}px`;
+    column.style.height = `${record.precipitation_mm / maximum * 100}%`;
+    column.append(amount);
+    const track = document.createElement('div');
+    track.className = 'hydro-trend-track';
+    track.append(column);
 
     const label = document.createElement('span');
     label.className = 'hydro-trend-label';
     label.textContent = _formatChartDate(record.date);
 
-    day.append(amount, column, label);
-    container.appendChild(day);
+    day.append(track, label);
+    plot.append(day);
     spokenValues.push(`${record.date}: ${record.precipitation_mm.toFixed(1)} millimetres`);
   });
+
+  const xLabel = document.createElement('div');
+  xLabel.className = 'hydro-trend-axis-label hydro-trend-x-label';
+  xLabel.textContent = 'Date';
+  container.append(yLabel, plot, xLabel);
 
   const first = records[0];
   const last = records[records.length - 1];
   _setText('hydroTrendRange', records.length > 1
     ? `${_formatChartDate(first.date)}–${_formatChartDate(last.date)}`
     : _formatChartDate(first.date));
-  container.setAttribute('aria-label', `Daily precipitation. ${spokenValues.join('; ')}`);
+  container.setAttribute('aria-label', `Daily basin rainfall by date. ${spokenValues.join('; ')}`);
 }
 
 function _updatePanelDom(metrics = _latestMetrics) {

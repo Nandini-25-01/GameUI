@@ -1,4 +1,5 @@
 import { gameRequest } from './serverSimulation.js';
+import { drawChartAxes, timeTicks, zeroBasedTicks } from './chartAxes.js';
 
 const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 });
 const previewElement = id => document.getElementById(id);
@@ -137,40 +138,22 @@ async function loadForecast() {
 function drawForecast(canvas, forecast) {
   const ctx = canvas.getContext('2d');
   const { width, height } = canvas;
-  const left = 48, right = width - 23, top = 25, bottom = height - 37;
   const { startHour, endHour } = forecast;
-  const hours = Math.max(1, endHour - startHour);
-  const stormPoints = forecast.points.slice(startHour);
-  const scalePeak = Math.max(1, forecast.peakM3s, ...forecast.points.map(p => p.p90M3s ?? 0));
-  const flowStep = 10 ** Math.floor(Math.log10(scalePeak));
-  const maxFlow = Math.ceil(scalePeak * 1.1 / flowStep) * flowStep;
-  const x = hour => left + (hour - startHour) / hours * (right - left);
-  const y = inflow => bottom - inflow / maxFlow * (bottom - top);
+  const stormPoints = forecast.points.filter(point => point.hour >= startHour && point.hour <= endHour);
+  const scalePeak = Math.max(0, ...stormPoints.map(p => Math.max(p.inflowM3s, p.p90M3s ?? 0)));
 
   ctx.fillStyle = '#0a202e';
   ctx.fillRect(0, 0, width, height);
-  ctx.font = '12px system-ui, sans-serif';
-  ctx.fillStyle = '#cbd5e1';
-  ctx.textAlign = 'left';
-  ctx.fillText('Inflow (m³/s)', left, 16);
-  ctx.textAlign = 'center';
-  ctx.fillText('Hours since rain started', (left + right) / 2, height - 6);
-  ctx.strokeStyle = '#35556a';
-  ctx.lineWidth = 1;
-  for (const flow of [0, maxFlow / 2, maxFlow]) {
-    ctx.beginPath();
-    ctx.moveTo(left, y(flow));
-    ctx.lineTo(right, y(flow));
-    ctx.stroke();
-    ctx.textAlign = 'right';
-    ctx.fillText(number.format(flow), left - 6, y(flow) + 4);
-  }
-  ctx.textAlign = 'center';
-  for (const offset of [0, ...[.25, .5, .75].map(fraction => Math.round(hours * fraction)), hours]) {
-    ctx.fillText(number.format(offset), x(startHour + offset), bottom + 16);
-  }
+  const { x: elapsedX, y } = drawChartAxes(ctx, {
+    left: 66, right: width - 32, top: 32, bottom: height - 49,
+    xTicks: timeTicks(0, Math.max(1, endHour - startHour)),
+    yTicks: zeroBasedTicks(scalePeak),
+    xLabel: 'Time since rain started (h)',
+    yLabel: 'Dam inflow (m³/s)'
+  });
+  const x = hour => elapsedX(hour - startHour);
 
-  if (forecast.points[0]?.p90M3s !== undefined) {
+  if (stormPoints[0]?.p90M3s !== undefined) {
     ctx.beginPath();
     stormPoints.forEach((p, i) => i ? ctx.lineTo(x(p.hour), y(p.p90M3s)) : ctx.moveTo(x(p.hour), y(p.p90M3s)));
     stormPoints.slice().reverse().forEach(p => ctx.lineTo(x(p.hour), y(p.p10M3s)));
@@ -185,7 +168,7 @@ function drawForecast(canvas, forecast) {
   });
   ctx.stroke();
 
-  if (forecast.peakM3s > 0) {
+  if (forecast.peakM3s > 0 && forecast.peakHour >= startHour && forecast.peakHour <= endHour) {
     ctx.beginPath();
     ctx.fillStyle = '#fbbf24';
     ctx.arc(x(forecast.peakHour), y(forecast.peakM3s), 4, 0, 2 * Math.PI);

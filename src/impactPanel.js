@@ -1,5 +1,6 @@
 import { renderExposure } from './trainingStory.js';
 import { FatalityHistory, villageImpact } from './villageVisuals.js';
+import { drawChartAxes, zeroBasedTicks } from './chartAxes.js';
 
 let history = new FatalityHistory();
 let previousKey = '';
@@ -58,24 +59,23 @@ function drawHistory(samples) {
   const ctx = canvas?.getContext('2d');
   if (!ctx) return;
   const width = canvas.width, height = canvas.height;
-  const maximum = Math.max(1, ...samples.map(s => s.fatalities));
-  const duration = Math.max(3600, samples.at(-1).seconds);
-  ctx.clearRect(0, 0, width, height);
-  const x = value => 54 + value / duration * (width - 78);
-  const y = value => height - 38 - value / maximum * (height - 64);
-  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
-  ctx.font = '16px sans-serif'; ctx.fillStyle = '#cbd5e1';
-  for (const fraction of [0, 0.5, 1]) {
-    const top = y(maximum * fraction);
-    ctx.beginPath(); ctx.moveTo(54, top); ctx.lineTo(width - 24, top); ctx.stroke();
-    ctx.textAlign = 'right'; ctx.fillText(Math.round(maximum * fraction).toLocaleString('en-IN'), 46, top + 5);
-  }
-  ctx.textAlign = 'left'; ctx.fillText('0 h', 54, height - 10);
-  ctx.textAlign = 'right'; ctx.fillText(`${(duration / 3600).toFixed(1)} h`, width - 24, height - 10);
-  ctx.beginPath();
-  samples.forEach((sample, i) => i ? ctx.lineTo(x(sample.seconds), y(sample.fatalities)) : ctx.moveTo(x(sample.seconds), y(sample.fatalities)));
-  ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 3; ctx.stroke();
   const last = samples.at(-1);
-  ctx.fillStyle = '#fb7185'; ctx.beginPath(); ctx.arc(x(last.seconds), y(last.fatalities), 4, 0, Math.PI * 2); ctx.fill();
+  const maximum = Math.max(...samples.map(s => s.fatalities));
+  ctx.clearRect(0, 0, width, height);
+  const { x, y } = drawChartAxes(ctx, {
+    left: 66, right: width - 32, top: 32, bottom: height - 49,
+    xTicks: zeroBasedTicks(Math.max(1, last.seconds / 3600)),
+    yTicks: zeroBasedTicks(maximum, { minimumStep: 1 }),
+    xLabel: 'Simulation time (h)',
+    yLabel: 'Cumulative simulated fatalities (people)'
+  });
+  ctx.beginPath();
+  samples.forEach((sample, i) => {
+    const hour = sample.seconds / 3600;
+    if (i) ctx.lineTo(x(hour), y(sample.fatalities));
+    else ctx.moveTo(x(hour), y(sample.fatalities));
+  });
+  ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#fb7185'; ctx.beginPath(); ctx.arc(x(last.seconds / 3600), y(last.fatalities), 4, 0, Math.PI * 2); ctx.fill();
   canvas.setAttribute('aria-label', `Cumulative simulated fatalities: ${last.fatalities}, at ${(last.seconds / 3600).toFixed(2)} simulated hours`);
 }

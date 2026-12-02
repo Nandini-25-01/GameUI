@@ -1533,42 +1533,78 @@
       padding: 7px 8px 6px;
     }
 
-    .hydro-trend-bars {
-      align-items: end;
+    .hydro-trend-axis-label {
+      color: #e2e8f0;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .hydro-trend-plot {
+      --rainfall-plot-height: 76px;
       display: grid;
-      gap: 5px;
-      grid-template-columns: repeat(7, 1fr);
-      height: 58px;
+      margin: 15px 0 4px 32px;
+      position: relative;
+    }
+
+    .hydro-trend-grid {
+      border-left: 1px solid #658196;
+      box-sizing: border-box;
+      height: var(--rainfall-plot-height);
+      inset: 0 0 auto;
+      pointer-events: none;
+      position: absolute;
+    }
+
+    .hydro-trend-tick {
+      background: #294557;
+      height: 1px;
+      position: absolute;
+      width: 100%;
+    }
+
+    .hydro-trend-tick:first-child { background: #658196; }
+
+    .hydro-trend-tick > span {
+      color: #cbd5e1;
+      font-size: 9px;
+      position: absolute;
+      right: calc(100% + 5px);
+      transform: translateY(-50%);
     }
 
     .hydro-trend-day {
-      align-items: center;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      height: 100%;
-      justify-content: flex-end;
       min-width: 0;
+      text-align: center;
+    }
+
+    .hydro-trend-track {
+      height: var(--rainfall-plot-height);
+      position: relative;
     }
 
     .hydro-trend-amount {
-      color: #94a3b8;
+      bottom: calc(100% + 3px);
+      color: #cbd5e1;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 7px;
+      font-size: 8px;
+      left: 50%;
       line-height: 1;
+      position: absolute;
+      transform: translateX(-50%);
     }
 
     .hydro-trend-column {
       background: linear-gradient(180deg, #38bdf8, #0369a1);
       border-radius: 3px 3px 1px 1px;
-      box-shadow: 0 0 7px rgba(56, 189, 248, 0.18);
-      min-height: 2px;
+      bottom: 0;
+      left: 50%;
+      position: absolute;
+      transform: translateX(-50%);
       width: min(18px, 65%);
     }
 
     .hydro-trend-day.selected .hydro-trend-column {
       background: linear-gradient(180deg, #fbbf24, #f97316);
-      box-shadow: 0 0 8px rgba(249, 115, 22, 0.45);
     }
 
     .hydro-trend-day.selected .hydro-trend-label,
@@ -1578,10 +1614,16 @@
     }
 
     .hydro-trend-label {
-      color: #64748b;
-      font-size: 7px;
-      line-height: 1;
-      white-space: nowrap;
+      color: #cbd5e1;
+      display: block;
+      font-size: 9px;
+      line-height: 1.1;
+      margin-top: 5px;
+    }
+
+    .hydro-trend-x-label {
+      margin-left: 32px;
+      text-align: center;
     }
 
     .source-note a {
@@ -2290,7 +2332,7 @@
         <button class="preview-btn" type="submit">Update estimate</button>
       </form>
       <p id="previewInflowStatus" role="status"></p>
-      <canvas id="previewInflowChart" width="450" height="170" role="img" hidden></canvas>
+      <canvas id="previewInflowChart" width="450" height="200" role="img" hidden></canvas>
       <p class="preview-meta" id="previewInflowModel"></p>
     </section>
   </section>
@@ -2507,7 +2549,7 @@
               <div class="hydro-kpi"><span class="hydro-kpi-label">Peak inflow range</span><span class="hydro-kpi-value cyan" id="forecastPeakValue">—</span></div>
               <div class="hydro-kpi"><span class="hydro-kpi-label">Time to peak</span><span class="hydro-kpi-value blue" id="forecastPeakTime">—</span></div>
             </div>
-            <canvas id="trainingForecastChart" width="440" height="160" style="width:100%;height:auto" role="img" aria-label="Inflow outlook"></canvas>
+            <canvas id="trainingForecastChart" width="440" height="200" style="width:100%;height:auto" role="img" aria-label="Inflow outlook" hidden></canvas>
             <p id="trainingOutlookNote" class="source-note"></p>
             <p id="runoffMapNote" class="source-note" hidden>The map illustrates the runoff route to the dam.</p>
             <details class="source-note">
@@ -2542,7 +2584,7 @@
                 </div>
               </div>
               <div class="flood-time-summary" id="floodTimeSummary"></div>
-              <canvas class="flood-time-chart" id="floodHydrographCanvas" width="720" height="320" role="img" aria-label="Reservoir inflow and dam release over model time"></canvas>
+              <canvas class="flood-time-chart" id="floodHydrographCanvas" width="440" height="260" role="img" aria-label="Reservoir inflow and dam release over model time"></canvas>
             </div>
             <canvas class="floodplain-map" id="floodplainCanvas" width="720" height="760" role="img" aria-label="Floodplain map with inundation and four downstream settlements"></canvas>
             <div class="floodplain-key">
@@ -2594,7 +2636,7 @@
               <div class="hydro-kpi training-exposure-total"><span class="hydro-kpi-label" id="impactMetricLabel">Estimated residents in flooded areas</span><strong class="hydro-kpi-value cyan" id="fatalityTotal">0</strong></div>
               <div class="fatality-time" id="fatalityTime">Awaiting the gate decision</div>
               <p></p>
-              <canvas id="fatalityChart" class="fatality-chart" width="600" height="230" role="img" aria-label="Cumulative simulated fatalities"></canvas>
+              <canvas id="fatalityChart" class="fatality-chart" width="440" height="200" role="img" aria-label="Cumulative simulated fatalities"></canvas>
               <div id="fatalityVillageList"></div>
               <p>Evacuation and fatalities are not modelled.</p>
             </div>

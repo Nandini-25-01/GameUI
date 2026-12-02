@@ -1,5 +1,6 @@
 import { gameRequest } from './serverSimulation.js';
 import { peakExposureSummary } from './trainingPresentation.js';
+import { drawChartAxes, timeTicks, zeroBasedTicks } from './chartAxes.js';
 let catalogueRequest = null;
 const eventNames = {
   S053: 'Small monsoon flood', S156: 'Moderate monsoon flood', S303: 'Large monsoon flood',
@@ -149,27 +150,34 @@ export function renderTrainingDebrief(metrics) {
 
 let forecastKey = null;
 function drawForecast(forecast) {
-  if (!forecast || forecastKey === forecast) return;
-  forecastKey = forecast;
   const canvas = document.getElementById('trainingForecastChart');
+  canvas.hidden = !forecast?.points?.length;
+  if (canvas.hidden || forecastKey === forecast) return;
+  forecastKey = forecast;
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
-  ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#0a202e'; ctx.fillRect(0, 0, w, h);
-  const max = Math.max(1, ...forecast.points.map(p => p.maxM3s ?? p.inflowM3s));
-  const x = p => 40 + (p.hour - 10) / 80 * (w - 55);
-  const y = flow => h - 25 - flow / max * (h - 45);
+  ctx.fillStyle = '#0a202e';
+  ctx.fillRect(0, 0, w, h);
+  const start = forecast.asOfHour ?? forecast.points[0].hour;
+  const end = forecast.points.at(-1).hour;
+  const maximum = Math.max(...forecast.points.map(p => Math.max(p.inflowM3s, p.maxM3s ?? 0)));
+  const { x, y } = drawChartAxes(ctx, {
+    left: 66, right: w - 32, top: 32, bottom: h - 49,
+    xTicks: timeTicks(start, end > start ? end : start + 1),
+    yTicks: zeroBasedTicks(maximum),
+    xLabel: 'Model time (h)',
+    yLabel: 'Reservoir inflow (m³/s)'
+  });
   if (forecast.kind === 'library_outlook') {
     ctx.fillStyle = 'rgba(125, 211, 252, .18)'; ctx.beginPath();
-    forecast.points.forEach((p, i) => { if (i) ctx.lineTo(x(p), y(p.maxM3s)); else ctx.moveTo(x(p), y(p.maxM3s)); });
-    [...forecast.points].reverse().forEach(p => ctx.lineTo(x(p), y(p.minM3s)));
+    forecast.points.forEach((p, i) => { if (i) ctx.lineTo(x(p.hour), y(p.maxM3s)); else ctx.moveTo(x(p.hour), y(p.maxM3s)); });
+    [...forecast.points].reverse().forEach(p => ctx.lineTo(x(p.hour), y(p.minM3s)));
     ctx.closePath(); ctx.fill();
   }
   ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 3; ctx.beginPath();
   forecast.points.forEach((p, i) => {
-    if (i) ctx.lineTo(x(p), y(p.inflowM3s)); else ctx.moveTo(x(p), y(p.inflowM3s));
-  }); ctx.stroke(); ctx.fillStyle = '#dbeafe'; ctx.font = '14px sans-serif';
-  ctx.fillText('10 h', 8, h - 5); ctx.fillText('90 h', w - 40, h - 5);
-  ctx.fillText(`${Math.round(max).toLocaleString()} m³/s`, 10, 16);
+    if (i) ctx.lineTo(x(p.hour), y(p.inflowM3s)); else ctx.moveTo(x(p.hour), y(p.inflowM3s));
+  }); ctx.stroke();
   canvas.setAttribute('aria-label', forecast.kind === 'library_outlook'
     ? `Saved-case inflow range from ${forecast.caseCount} cases, with pointwise middle line. Not a confidence interval.`
     : `Prototype inflow forecast: peak ${Math.round(forecast.peakM3s)} cubic metres per second at hour ${forecast.peakHour}`);
