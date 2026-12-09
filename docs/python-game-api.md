@@ -25,8 +25,24 @@ start a new run if it reports 404. No database, authentication or public hosting
 is configured. Production needs the Python service behind `/api/v1`, the built
 static frontend/assets, and shared persistent state before scaling workers.
 Vite dev and preview proxy `/api/v1` to localhost:8000. A static deployment alone
-cannot run this game service. The build retains the approximately 180 MB static
-hydraulic assets at `/api/aji4/`; these are not a live hydraulic solver.
+cannot run this game service. The build serves the saved hydraulic assets
+at `/api/aji4/`.
+
+## Deploy the playable game on Render
+
+Use one Python Web Service from the repository root. When `dist/index.html`
+exists at startup, FastAPI serves the built game and flood assets on the same
+URL as the API.
+
+| Render setting | Value |
+| --- | --- |
+| Build Command | `pip install -r backend/requirements.txt && npm ci --include=dev && npm run build` |
+| Start Command | `uvicorn backend.app:app --host 0.0.0.0 --port "$PORT" --workers 1` |
+| Health Check Path | `/api/v1/health` |
+| Environment Variables | `PYTHON_VERSION=3.12.4` and `NODE_VERSION=24.13.0` |
+
+Open the Render service URL to play. The API documentation is at `/docs` on
+the same URL.
 
 ## Aji 4 landscape preview
 

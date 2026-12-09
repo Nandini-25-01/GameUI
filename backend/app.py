@@ -2,9 +2,11 @@
 import threading
 import time
 import uuid
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from .engine import (MANIFEST, SCENARIOS, START, END,
                      next_state, snapshot, forecast, exposure, frame_at,
@@ -167,3 +169,9 @@ def step(run_id: str, request: Step):
         state['peakExposedPopulation'] = view['peakExposedPopulation']
         run.update(state=state, touched=time.monotonic())
         return {'runId': run_id, 'state': view}
+
+
+# Mount after the API routes so requests to /api/v1 still reach their handlers.
+frontend = Path(__file__).resolve().parents[1] / 'dist'
+if (frontend / 'index.html').is_file():
+    app.mount('/', StaticFiles(directory=frontend, html=True), name='game')
